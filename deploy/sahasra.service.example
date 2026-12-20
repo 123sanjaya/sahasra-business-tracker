@@ -1,0 +1,21 @@
+[Unit]
+Description=Sahasra business tracker
+After=network.target postgresql.service
+Requires=postgresql.service
+
+[Service]
+Type=simple
+User=sahasra
+Group=sahasra
+WorkingDirectory=/opt/sahasra/app
+EnvironmentFile=/etc/sahasra/sahasra.env
+ExecStart=/usr/bin/node /opt/sahasra/app/server.js
+Restart=on-failure
+RestartSec=5
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+
+[Install]
+WantedBy=multi-user.target
