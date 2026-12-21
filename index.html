@@ -481,7 +481,7 @@
               <input id="loan-input" name="loanBalance" type="number" min="0" step="0.01" required></div>
               <button class="button small" type="submit">යාවත්කාලීන කරන්න</button>
             </form>
-            <p class="hint">රු. 12,000 × 2 ණය ලෙස සටහන් කර ඇත. ණය මුදල් දැනටමත් බඩු මිලදී ගැනීමට යෙදූ නිසා cash එකට නැවත එකතු නොකර, ඉතිරි ණය මුළු වටිනාකමෙන් අඩු කරයි. නොගෙවූ supplier බිල් මෙහි නැත.</p>
+            <p class="hint">බිස්නස් එකට පිටින් ගත් ණය (Rs. 12,000) හෝ ඉතිරි ණය ශේෂය මෙහි සටහන් කළ හැක. ණය ගෙවූ පසු මෙය අඩු කර යාවත්කාලීන කරන්න.</p>
           </section>
           <section class="panel table-panel">
             <div class="panel-heading"><div><h3>මෑත ගනුදෙනු</h3><p>තෝරාගත් මාසයේ අලුත්ම සටහන්</p></div><button class="button secondary small" data-page-link="sales">සියල්ල බලන්න</button></div>
@@ -630,12 +630,12 @@
             collections: Array.isArray(saved.collections) ? saved.collections : [],
             monthlySummaries: Array.isArray(saved.monthlySummaries) ? saved.monthlySummaries : [],
             openingCapital: Number.isFinite(openingCapital) && openingCapital >= 0 ? openingCapital : 0,
-            loanBalance: Number.isFinite(Number(saved.loanBalance)) && Number(saved.loanBalance) >= 0 ? Number(saved.loanBalance) : 24000
+            loanBalance: Number.isFinite(Number(saved.loanBalance)) && Number(saved.loanBalance) >= 0 ? Number(saved.loanBalance) : 12000
           };
         } catch (error) {
           console.error("Could not load saved Sahasra business data.", error);
           notify("පෙර සුරැකි දත්ත කියවීමට නොහැකි විය. අලුත් හිස් ගිණුමක් විවෘත කළා.");
-          return { products: [], sales: [], purchases: [], expenses: [], collections: [], monthlySummaries: [], openingCapital: 0, loanBalance: 24000 };
+          return { products: [], sales: [], purchases: [], expenses: [], collections: [], monthlySummaries: [], openingCapital: 0, loanBalance: 12000 };
         }
       }
       function saveState() {
@@ -965,7 +965,7 @@
           card("දැනට stock පිරිවැය", money(currentInventory.totalValue), "◈", "ඉතිරි භාණ්ඩවල cost value") +
           card("ඇස්තමේන්තු cash balance", money(cashBalance), "↔", "යෙදූ මුදල + sales − purchases − expenses", cashBalance < 0 ? "profit-negative" : "") +
           card("ලැබිය යුතු ණය", money(allReceivable), "◷", "තවම අය කර නොගත් credit sales") +
-          card("තවම ගෙවිය යුතු ණය", money(state.loanBalance), "−", "රු. 12,000 × 2; ශේෂය වෙනස් කළ හැක") +
+          card("තවම ගෙවිය යුතු ණය", money(state.loanBalance), "−", "පිටින් ගත් ණය ශේෂය; වෙනස් කළ හැක") +
           card("මුළු වටිනාකම (ණය අඩු කළ පසු)", money(worthAtSalePrice), "◆", "cash + ලැබිය යුතු ණය + කඩ මිල stock − ණය");
         var rows = [
           ["මෙතෙක් ලැබූ ලාභය (සැබෑ විකුණුම්)", realizedProfit],

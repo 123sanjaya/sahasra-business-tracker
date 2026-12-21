@@ -137,7 +137,7 @@ function defaultBusinessState() {
       note: "November 2026 ledger totals; itemized stock costs and closing inventory were not provided."
     }],
     openingCapital: 0,
-    loanBalance: 24000
+    loanBalance: 12000
   };
 }
 
