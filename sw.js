@@ -1,4 +1,4 @@
-const CACHE_NAME = "sahasra-shell-v1";
+const CACHE_NAME = "sahasra-shell-v2";
 const SHELL_ASSETS = ["/", "/assets/logo.png", "/manifest.webmanifest"];
 
 self.addEventListener("install", function (event) {

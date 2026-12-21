@@ -744,6 +744,29 @@
         await refreshManagedUsers();
         render();
       }
+      var refreshingCloud = false;
+      async function syncLatestIfNeeded() {
+        if (!isCloudMode || !cloudReady || syncBlocked || refreshingCloud) return;
+        refreshingCloud = true;
+        try {
+          var response = await apiRequest("/api/state");
+          if (response && response.version !== cloudVersion) {
+            state = response.state;
+            cloudVersion = response.version;
+            normalizeProducts();
+            resetMonthFromState();
+            render();
+          }
+        } catch (error) {
+          console.error("Background cloud sync check failed.", error);
+        } finally {
+          refreshingCloud = false;
+        }
+      }
+      document.addEventListener("visibilitychange", function () {
+        if (document.visibilityState === "visible") syncLatestIfNeeded();
+      });
+      window.addEventListener("focus", syncLatestIfNeeded);
       async function refreshManagedUsers() {
         if (!currentUser || currentUser.role !== "owner") {
           managedUsers = [];
