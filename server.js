@@ -136,7 +136,7 @@ function defaultBusinessState() {
       spending: 11880,
       note: "November 2026 ledger totals; itemized stock costs and closing inventory were not provided."
     }],
-    openingCapital: 4000,
+    openingCapital: 0,
     loanBalance: 24000
   };
 }
