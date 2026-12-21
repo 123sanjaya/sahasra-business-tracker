@@ -480,6 +480,7 @@
                 <div class="quick-item"><div class="quick-symbol">↗</div><div class="quick-copy"><strong>විකුණුමක් සටහන් කරන්න</strong><span>කඩවලට දුන් packet ගණන</span></div><button class="button small" data-action="sale">එක් කරන්න</button></div>
                 <div class="quick-item"><div class="quick-symbol">◷</div><div class="quick-copy"><strong>ණය මුදලක් අය කරන්න</strong><span>කඩෙන් ලැබුණු මුදල සටහන් කරන්න</span></div><button class="button secondary small" data-action="collection">එක් කරන්න</button></div>
                 <div class="quick-item"><div class="quick-symbol">▤</div><div class="quick-copy"><strong>තොග මිලදී ගැනීමක්</strong><span>කිලෝ හෝ නිෂ්පාදන batch</span></div><button class="button secondary small" data-action="stock">එක් කරන්න</button></div>
+                <div class="quick-item"><div class="quick-symbol">⚙</div><div class="quick-copy"><strong>Processing (පැකට් / Card සැකසීම)</strong><span>අමු තොගයෙන් Card / Packet සෑදීම</span></div><button class="button secondary small" data-action="processing">එක් කරන්න</button></div>
                 <div class="quick-item"><div class="quick-symbol">＋</div><div class="quick-copy"><strong>වියදමක් සටහන් කරන්න</strong><span>ලේබල්, පොලිතින්, ප්‍රවාහන</span></div><button class="button secondary small" data-action="expense">එක් කරන්න</button></div>
               </div>
               <div style="border-top:1px solid var(--line);margin-top:19px;padding-top:15px;display:flex;justify-content:space-between;font-size:11px"><span class="muted">දැනට ඇති වර්ග</span><strong id="product-count">0</strong></div>
@@ -517,7 +518,7 @@
           <section class="panel"><div class="panel-heading"><div><h3>විකුණුම් වාර්තාව</h3><p>තෝරාගත් මාසය</p></div></div><div id="sales-table" class="table-wrap"></div></section>
         </section>
         <section id="page-stock" class="page hidden">
-          <div class="page-head"><div><h2>තොග සහ මිලදී ගැනීම්</h2><p>තොග කිලෝ අනුව හෝ ගෙදර නිෂ්පාදිත batch ලෙස එක් කරන්න.</p></div><button class="button" data-action="stock">＋ තොගයක් එක් කරන්න</button></div>
+          <div class="page-head"><div><h2>තොග සහ මිලදී ගැනීම්</h2><p>තොග කිලෝ අනුව මිලදී ගෙන, Processing හරහා 50 / 100 Packet සහ Card සකසා තොගයට එක් කරන්න.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="button secondary" type="button" data-action="processing">⚙ Processing (Card සැකසීම)</button><button class="button" type="button" data-action="stock">＋ තොගයක් එක් කරන්න</button></div></div>
           <div class="cards" id="stock-cards"></div>
           <section class="panel" style="margin-bottom:16px"><div class="panel-heading"><div><h3>දැනට ඇති තොග</h3><p>විකිණීමට තිබෙන packet ප්‍රමාණය සහ ඒකක පිරිවැය</p></div></div><div id="stock-table" class="table-wrap"></div></section>
           <section class="panel"><div class="panel-heading"><div><h3>මිලදී ගැනීම් / නිෂ්පාදන ඉතිහාසය</h3><p>තොගයට එකතු කළ සටහන්</p></div></div><div id="purchases-table" class="table-wrap"></div></section>
@@ -1134,11 +1135,15 @@
       }
       function renderPurchases() {
         var purchases = selected(state.purchases).slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
-        document.getElementById("purchases-table").innerHTML = table(["දිනය", "වර්ගය", "වර්ගம்", "එකතු කළ packet", "මුළු පිරිවැය"], purchases.map(function (p) {
-          var source = p.mode === "bulk" ? "තොග මිලදී ගැනීම" : "ගෙදර නිෂ්පාදනය";
-          var quantity = p.mode === "bulk" ? (p.kilos + " kg") : (p.ingredients || "batch");
-          return "<tr><td>" + esc(p.date) + "</td><td class=\"product-name\">" + esc(productName(p.productId)) + "</td><td><span class=\"badge\">" + source + "</span></td><td>" + p.packs + " packet</td><td><strong>" + money(p.totalCost) + "</strong></td></tr>";
-        }), "මෙම මාසයේ තොග මිලදී ගැනීම් හෝ නිෂ්පාදන නැත.");
+        document.getElementById("purchases-table").innerHTML = table(["දිනය", "වර්ගය", "ක්‍රමය", "එකතු කළ packet / card", "මුළු පිරිවැය"], purchases.map(function (p) {
+          var product = state.products.find(function (item) { return item.id === p.productId; });
+          var setSize = product ? product.setSize : 10;
+          var source = p.mode === "processing" ? "⚙ Processing" : (p.mode === "bulk" ? "තොග මිලදී ගැනීම" : "ගෙදර නිෂ්පාදනය");
+          var badgeClass = p.mode === "processing" ? "badge orange" : "badge";
+          var noteText = p.ingredients ? (' <span class="muted">· ' + esc(p.ingredients) + "</span>") : "";
+          var qtyText = p.packs > 0 ? formatCardCount(p.packs, setSize) : (p.kilos ? (p.kilos + " kg අමු තොගය") : "0 packet");
+          return "<tr><td>" + esc(p.date) + "</td><td class=\"product-name\">" + esc(productName(p.productId)) + "</td><td><span class=\"" + badgeClass + "\">" + source + "</span>" + noteText + "</td><td>" + qtyText + "</td><td><strong>" + money(p.totalCost) + "</strong></td></tr>";
+        }), "මෙම මාසයේ තොග මිලදී ගැනීම් හෝ Processing සටහන් නැත.");
       }
       function formatCardCount(packs, setSize) {
         var size = setSize === 20 ? 20 : 10;
@@ -1734,6 +1739,121 @@
           notify(amount > 0 && newSaleData ? "ණය අයකිරීම සහ අලුත් බිල සටහන් කළා." : (newSaleData ? "අලුත් බිල සටහන් කළා." : "ණය අයකිරීම සාර්ථකව සටහන් කළා."));
         });
       }
+      function openProcessingForm(preselectedProductId) {
+        if (!state.products.length) { notify("පළමුව වර්ග කළමනාකරණයෙන් නිෂ්පාදනයක් එක් කරන්න."); navigate("products"); return; }
+        var rawSources = state.products.filter(function (p) { return (Number(p.rawStockKg) || 0) > 0; });
+        var rawSourceOptions = '<option value="__DIRECT__">අමු kg වලින් අඩු නොකරන්න (කෙලින්ම Card / Packet එක් කරන්න)</option>' +
+          rawSources.map(function (p) {
+            return '<option value="' + esc(p.id) + '">' + esc(p.name) + " — ඉතිරි " + p.rawStockKg.toFixed(2) + " kg</option>";
+          }).join("");
+        var body = formShell(
+          field("දිනය", "date", '<input type="date" name="date" value="' + today() + '" required>') +
+          field("සැකසූ ආකාරය", "unitMode", '<select name="unitMode"><option value="card">Card ගණන අනුව (10 / 20 packet)</option><option value="packet">Packet ගණන අනුව</option></select>') +
+          field("සැකසූ වර්ගය (50 / 100)", "productId", '<select name="productId" required>' + productOptions() + "</select>", true) +
+          field("Card ගණන", "quantity", '<input required type="number" min="1" step="1" name="quantity" placeholder="උදා: 5">') +
+          field("සැකසූ කෙනා / සටහන", "worker", '<input maxlength="60" name="worker" placeholder="උදා: ගෙදර / කමල් (විකල්ප)">') +
+          field("අමු kg තොගය ගන්නා තැන", "rawSourceId", '<select name="rawSourceId">' + rawSourceOptions + "</select>", true, "කලින් කිලෝ වලින් මිලදී ගත් අමු තොගයක් තිබේ නම් එයින් අඩු කිරීමට තෝරන්න.") +
+          field("සැකසුම් කුලිය (Rs, විකල්ප)", "packingFee", '<input type="number" min="0" step="0.01" name="packingFee" value="0">', true, "වෙනත් කෙනෙකුට ගෙවූ මුදලක් ඇත්නම් වියදම් වලට ස්වයංක්‍රීයව එක් වේ.")
+        ) + '<p id="proc-preview" class="hint" style="margin-top:8px;font-weight:600;color:#185b39"></p>';
+        openModal("⚙ Processing (පැකට් / Card සැකසීම)", body);
+        var form = document.getElementById("entry-form");
+        if (preselectedProductId) form.elements.productId.value = preselectedProductId;
+        var qtyLabel = form.querySelector('label[for="field-quantity"]');
+
+        function autoSelectRawSource() {
+          var pid = form.elements.productId.value;
+          var hasRaw = rawSources.some(function (p) { return p.id === pid; });
+          form.elements.rawSourceId.value = hasRaw ? pid : "__DIRECT__";
+        }
+        function getPacks() {
+          var product = state.products.find(function (p) { return p.id === form.elements.productId.value; });
+          var rawQty = Number(form.elements.quantity.value) || 0;
+          if (!product) return 0;
+          return form.elements.unitMode.value === "card" ? rawQty * product.setSize : rawQty;
+        }
+        function updatePreview() {
+          var product = state.products.find(function (p) { return p.id === form.elements.productId.value; });
+          var isCard = form.elements.unitMode.value === "card";
+          if (qtyLabel) qtyLabel.textContent = isCard ? "Card ගණන" : "Packet ගණන";
+          var packs = getPacks();
+          var previewEl = document.getElementById("proc-preview");
+          if (!previewEl || !product) return;
+          var usedKg = packs * product.packGrams / 1000;
+          var cards = (packs / product.setSize).toFixed(1).replace(/\.0$/, "");
+          var rawSource = form.elements.rawSourceId.value === "__DIRECT__" ? null : state.products.find(function (p) { return p.id === form.elements.rawSourceId.value; });
+          var rawText = rawSource
+            ? (" · අමු තොගයෙන් අඩු වන: " + usedKg.toFixed(2) + " kg (ඉතිරි: " + (rawSource.rawStockKg - usedKg).toFixed(2) + " kg)")
+            : "";
+          previewEl.textContent = "තොගයට එකතු වන: " + packs + " packet (" + cards + " card) · නව තොගය: " + (product.stock + packs) + " packet" + rawText;
+          previewEl.style.color = (rawSource && usedKg > rawSource.rawStockKg + 0.0001) ? "#c4514b" : "#185b39";
+        }
+        autoSelectRawSource();
+        updatePreview();
+        form.elements.productId.addEventListener("change", function () { autoSelectRawSource(); updatePreview(); });
+        form.elements.unitMode.addEventListener("change", updatePreview);
+        form.elements.quantity.addEventListener("input", updatePreview);
+        form.elements.rawSourceId.addEventListener("change", updatePreview);
+
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          var product = state.products.find(function (p) { return p.id === form.elements.productId.value; });
+          var rawQty = Number(form.elements.quantity.value);
+          var packs = getPacks();
+          var packingFee = Number(form.elements.packingFee.value || 0);
+          if (!product || !Number.isInteger(rawQty) || rawQty <= 0 || !Number.isInteger(packs) || packs <= 0) {
+            return showError("වර්ගය සහ Card / Packet ගණන නිවැරදිව ඇතුළත් කරන්න.");
+          }
+          if (!Number.isFinite(packingFee) || packingFee < 0) return showError("සැකසුම් කුලිය නිවැරදිව ඇතුළත් කරන්න.");
+
+          var usedKg = 0;
+          var usedCost = 0;
+          var rawSourceId = form.elements.rawSourceId.value;
+          if (rawSourceId !== "__DIRECT__") {
+            var rawSource = state.products.find(function (p) { return p.id === rawSourceId; });
+            if (!rawSource) return showError("අමු තොග වර්ගය සොයාගත නොහැක.");
+            usedKg = packs * product.packGrams / 1000;
+            if (usedKg > rawSource.rawStockKg + 0.0001) {
+              return showError("ප්‍රමාණවත් අමු kg තොගයක් නැත (ඉතිරි " + rawSource.rawStockKg.toFixed(2) + " kg). 'අමු kg වලින් අඩු නොකරන්න' තෝරා කෙලින්ම එක් කළ හැක.");
+            }
+            var avgRawCost = rawSource.rawStockKg > 0 ? rawSource.rawStockValue / rawSource.rawStockKg : 0;
+            usedCost = usedKg * avgRawCost;
+            rawSource.rawStockKg = Math.max(0, rawSource.rawStockKg - usedKg);
+            rawSource.rawStockValue = Math.max(0, rawSource.rawStockValue - usedCost);
+          }
+
+          var finishedCost = usedCost + packingFee;
+          var oldStock = product.stock;
+          if (finishedCost > 0) {
+            product.unitCost = ((oldStock * product.unitCost) + finishedCost) / (oldStock + packs);
+          }
+          product.stock += packs;
+
+          var workerNote = form.elements.worker.value.trim();
+          state.purchases.push({
+            id: id(),
+            date: form.elements.date.value,
+            productId: product.id,
+            mode: "processing",
+            kilos: 0,
+            packs: packs,
+            totalCost: 0,
+            finishedCost: finishedCost,
+            usedKg: usedKg,
+            usedCost: usedCost,
+            ingredients: workerNote || "Processing"
+          });
+          if (packingFee > 0) {
+            state.expenses.push({
+              id: id(),
+              date: form.elements.date.value,
+              category: "වැටුප්",
+              amount: packingFee,
+              note: "Processing: " + product.name + (workerNote ? " (" + workerNote + ")" : "")
+            });
+          }
+          saveState(); closeModal(); render(); notify("Processing සටහන් කර තොගය යාවත්කාලීන කළා.");
+        });
+      }
       function openStockForm() {
         if (!state.products.length) { notify("පළමුව වර්ග කළමනාකරණයෙන් නිෂ්පාදනයක් එක් කරන්න."); navigate("products"); return; }
         var body = '<div class="field full"><label for="field-mode">තොග එකතු කරන ක්‍රමය</label><select id="field-mode" name="mode"><option value="bulk">කිලෝ අනුව මිලදී ගැනීම</option><option value="homemade">ගෙදර නිෂ්පාදිත batch</option></select></div><div id="stock-fields"></div>';
@@ -1886,6 +2006,7 @@
         if (action.dataset.action === "collection") openCollectionForm(action.dataset.saleId);
         if (action.dataset.action === "add-shop") openAddShopForm();
         if (action.dataset.action === "stock") openStockForm();
+        if (action.dataset.action === "processing") openProcessingForm();
         if (action.dataset.action === "expense") openExpenseForm();
         if (action.dataset.action === "product") openProductForm();
         if (action.dataset.action === "preset-products") addPresetProducts();
