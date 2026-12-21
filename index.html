@@ -232,7 +232,7 @@
   </style>
 </head>
 <body>
-  <section id="auth-screen" class="auth-screen">
+  <section id="auth-screen" class="auth-screen hidden">
     <header class="pub-nav">
       <div class="pub-nav-inner">
         <a class="pub-logo-wrap" href="#top">
@@ -439,6 +439,7 @@
       <header class="topbar">
         <div><div class="eyebrow">SAHASRA / ගිණුම් කළමනාකරණය</div><h1 id="top-title">ව්‍යාපාර සාරාංශය</h1></div>
         <div class="top-actions">
+          <button id="view-public-btn" class="button secondary small" type="button">🌐 වෙබ් අඩවිය</button>
           <select id="month-filter" class="month-select" aria-label="මාසය තෝරන්න"></select>
           <button class="button" data-action="sale">＋ විකුණුමක් එක් කරන්න</button>
         </div>
@@ -714,7 +715,21 @@
         var response = await apiRequest("/api/users");
         managedUsers = response.users;
       }
+      function syncPublicLoginButtons() {
+        var label = currentUser ? "ගිණුමට යන්න (Dashboard)" : "ගිණුමට පිවිසෙන්න";
+        var topBtn = document.getElementById("open-login-btn");
+        var footBtn = document.getElementById("footer-login-btn");
+        if (topBtn) topBtn.textContent = label;
+        if (footBtn) footBtn.textContent = currentUser ? "ගිණුමට යන්න (Dashboard)" : "කාර්ය මණ්ඩල පිවිසුම (Login)";
+      }
+      function showPublicSite() {
+        syncPublicLoginButtons();
+        document.getElementById("app-shell").classList.add("hidden");
+        document.getElementById("auth-screen").classList.remove("hidden");
+      }
       function showApplication() {
+        syncPublicLoginButtons();
+        document.getElementById("login-modal").classList.add("hidden");
         document.getElementById("auth-screen").classList.add("hidden");
         document.getElementById("app-shell").classList.remove("hidden");
         document.getElementById("storage-note").textContent = isCloudMode
@@ -739,14 +754,13 @@
           render();
           return;
         }
-        document.getElementById("app-shell").classList.add("hidden");
-        document.getElementById("auth-screen").classList.remove("hidden");
         try {
           var result = await apiRequest("/api/me");
           currentUser = result.user;
           await loadCloudState();
           showApplication();
         } catch (error) {
+          showPublicSite();
           if (error.status === 401) return;
           document.getElementById("login-error").textContent = "Server එකට සම්බන්ධ වීමට නොහැක. පසුව නැවත උත්සාහ කරන්න.";
           console.error("Could not initialize the Sahasra cloud app.", error);
@@ -1481,12 +1495,14 @@
       (function () {
         var loginModal = document.getElementById("login-modal");
         function openLoginModal() {
+          if (currentUser) { showApplication(); return; }
           loginModal.classList.remove("hidden");
           setTimeout(function () { document.getElementById("login-username").focus(); }, 30);
         }
         function closeLoginModal() { loginModal.classList.add("hidden"); }
         document.getElementById("open-login-btn").addEventListener("click", openLoginModal);
         document.getElementById("footer-login-btn").addEventListener("click", openLoginModal);
+        document.getElementById("view-public-btn").addEventListener("click", showPublicSite);
         document.getElementById("close-login-btn").addEventListener("click", closeLoginModal);
         loginModal.addEventListener("click", function (event) {
           if (event.target === loginModal) closeLoginModal();
