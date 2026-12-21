@@ -1164,11 +1164,12 @@
       function renderExpenses() {
         var expenses = selected(state.expenses).slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
         var expenseRows = expenses.map(function (e) {
-          return "<tr><td>" + esc(e.date) + "</td><td><span class=\"badge orange\">" + esc(e.category) + "</span></td><td>" + esc(e.note || "—") + "</td><td><strong>" + money(e.amount) + "</strong></td></tr>";
+          var actions = '<button class="button secondary small" type="button" data-edit-expense="' + esc(e.id) + '">සකසන්න</button> <button class="button secondary small" type="button" style="color:var(--red)" data-delete-expense="' + esc(e.id) + '">මකන්න</button>';
+          return "<tr><td>" + esc(e.date) + "</td><td><span class=\"badge orange\">" + esc(e.category) + "</span></td><td>" + esc(e.note || "—") + "</td><td><strong>" + money(e.amount) + "</strong></td><td>" + actions + "</td></tr>";
         });
         var summary = selected(state.monthlySummaries)[0];
-        if (summary) expenseRows.push("<tr><td>" + esc(summary.date.slice(0, 7)) + "</td><td><span class=\"badge orange\">මුළු එකතුව</span></td><td>පොතේ සඳහන් මාසික වියදම</td><td><strong>" + money(summary.spending) + "</strong></td></tr>");
-        document.getElementById("expenses-table").innerHTML = table(["දිනය", "කාණ්ඩය", "විස්තරය", "මුදල"], expenseRows, "මෙම මාසයේ වියදම් සටහන් නැත.");
+        if (summary) expenseRows.push("<tr><td>" + esc(summary.date.slice(0, 7)) + "</td><td><span class=\"badge orange\">මුළු එකතුව</span></td><td>පොතේ සඳහන් මාසික වියදම</td><td><strong>" + money(summary.spending) + "</strong></td><td>—</td></tr>");
+        document.getElementById("expenses-table").innerHTML = table(["දිනය", "කාණ්ඩය", "විස්තරය", "මුදල", ""], expenseRows, "මෙම මාසයේ වියදම් සටහන් නැත.");
       }
       function renderPurchases() {
         var purchases = selected(state.purchases).slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
@@ -2214,22 +2215,42 @@
         mode.addEventListener("change", drawStockFields);
         drawStockFields();
       }
-      function openExpenseForm() {
+      function deleteExpense(expenseId) {
+        var idx = state.expenses.findIndex(function (e) { return e.id === expenseId; });
+        if (idx === -1) return;
+        var exp = state.expenses[idx];
+        if (!window.confirm("මෙම වියදම (" + exp.category + " · " + money(exp.amount) + ") මකා දමන්නද?")) return;
+        state.expenses.splice(idx, 1);
+        saveState();
+        render();
+        notify("වියදම මකා දැමුවා.");
+      }
+      function openExpenseForm(expenseId) {
+        var existing = expenseId ? state.expenses.find(function (e) { return e.id === expenseId; }) : null;
         var categories = ["ලේබල්", "ප්‍රින්ට් / ෆොටෝකොපි", "පොලිතින්", "ඉන්ධන (Fuel)", "ප්‍රවාහන", "වැටුප්", "විදුලි / ජල", "වෙනත්"];
+        if (existing && categories.indexOf(existing.category) === -1) categories.push(existing.category);
         var body = formShell(
-          field("දිනය", "date", '<input type="date" name="date" value="' + today() + '" required>') +
-          field("වියදම් කාණ්ඩය", "category", '<select name="category">' + categories.map(function (c) { return '<option>' + c + "</option>"; }).join("") + "</select>") +
-          field("මුදල (Rs)", "amount", '<input required type="number" min="0.01" step="0.01" name="amount" placeholder="මුදල">') +
-          field("විස්තරය", "note", '<input maxlength="100" name="note" placeholder="උදා: ලේබල් පැකට් 2ක්">', true)
+          field("දිනය", "date", '<input type="date" name="date" value="' + esc(existing ? existing.date : today()) + '" required>') +
+          field("වියදම් කාණ්ඩය", "category", '<select name="category">' + categories.map(function (c) { return '<option>' + esc(c) + "</option>"; }).join("") + "</select>") +
+          field("මුදල (Rs)", "amount", '<input required type="number" min="0.01" step="0.01" name="amount" placeholder="මුදල" value="' + (existing ? existing.amount : "") + '">') +
+          field("විස්තරය", "note", '<input maxlength="100" name="note" placeholder="උදා: ලේබල් පැකට් 2ක්" value="' + esc(existing ? (existing.note || "") : "") + '">', true)
         );
-        openModal("වියදමක් සටහන් කරන්න", body);
-        document.getElementById("entry-form").addEventListener("submit", function (event) {
+        openModal(existing ? "වියදම සකසන්න" : "වියදමක් සටහන් කරන්න", body);
+        var form = document.getElementById("entry-form");
+        if (existing) form.elements.category.value = existing.category;
+        form.addEventListener("submit", function (event) {
           event.preventDefault();
-          var form = event.currentTarget;
           var amount = Number(form.elements.amount.value);
           if (!Number.isFinite(amount) || amount <= 0) return showError("වියදම් මුදල නිවැරදිව ඇතුළත් කරන්න.");
-          state.expenses.push({ id: id(), date: form.elements.date.value, category: form.elements.category.value, amount: amount, note: form.elements.note.value.trim() });
-          saveState(); closeModal(); render(); notify("වියදම සාර්ථකව සටහන් කළා.");
+          if (existing) {
+            existing.date = form.elements.date.value;
+            existing.category = form.elements.category.value;
+            existing.amount = amount;
+            existing.note = form.elements.note.value.trim();
+          } else {
+            state.expenses.push({ id: id(), date: form.elements.date.value, category: form.elements.category.value, amount: amount, note: form.elements.note.value.trim() });
+          }
+          saveState(); closeModal(); render(); notify(existing ? "වියදම යාවත්කාලීන කළා." : "වියදම සාර්ථකව සටහන් කළා.");
         });
       }
       function showError(message) {
@@ -2286,6 +2307,10 @@
         if (editSale) { openEditSaleForm(editSale.dataset.editSale); return; }
         var deleteSaleBtn = event.target.closest("[data-delete-sale]");
         if (deleteSaleBtn) { deleteSale(deleteSaleBtn.dataset.deleteSale); return; }
+        var editExpenseBtn = event.target.closest("[data-edit-expense]");
+        if (editExpenseBtn) { openExpenseForm(editExpenseBtn.dataset.editExpense); return; }
+        var deleteExpenseBtn = event.target.closest("[data-delete-expense]");
+        if (deleteExpenseBtn) { deleteExpense(deleteExpenseBtn.dataset.deleteExpense); return; }
         var action = event.target.closest("[data-action]");
         if (!action) return;
         if (action.dataset.action === "sale") openSaleForm();
