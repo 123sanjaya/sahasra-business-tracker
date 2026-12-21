@@ -927,8 +927,10 @@
         var currentStockSaleValue = state.products.reduce(function (total, p) {
           return total + (Number(p.stock) || 0) * (Number(p.price) || 0);
         }, 0);
+        var cashInHand = state.openingCapital + totalCollected() + sum(state.monthlySummaries, "cashReceived") - sum(state.purchases, "totalCost") - (sum(state.expenses, "amount") + sum(state.monthlySummaries, "spending"));
         document.getElementById("period-label").textContent = "මෙම මාසයේ ඔබේ ව්‍යාපාර තත්ත්වය මෙන්න (විස්තර බැලීමට card එකක් click කරන්න).";
         document.getElementById("summary-cards").innerHTML =
+          card("අතේ ඇති මුදල් (Cash in Hand)", money(cashInHand), "💵", "මුළු ලැබුණු මුදල් − මිලදී ගැනීම් − වියදම්", cashInHand < 0 ? "profit-negative" : "profit-positive") +
           card("තොග මිලදී ගැනීම්", money(data.purchaseCash), "▤", data.purchases.length + " මිලදී ගැනීම් · විස්තර බලන්න →", "", "stock") +
           card("ඇස්තමේන්තු විකුණුම් වටිනාකම", money(approxSaleValue), "◈", "මිලදී ගත් තොගයේ කඩ මිල අගය →", "profit-positive", "stock") +
           card("වෙනත් වියදම්", money(data.overhead), "↘", "ලේබල්, ප්‍රින්ට්, ඉන්ධන, පොලිතින් (" + data.expenses.length + ") →", "", "expenses") +
