@@ -512,6 +512,7 @@
           <div class="page-head"><div><h2>විකුණුම්</h2><p>කඩවලට යැවූ packet, cash සහ ණය විකුණුම් සටහන් කරන්න.</p></div><div><button class="button secondary" data-action="collection">＋ ණය මුදලක් අය කරන්න</button> <button class="button" data-action="sale">＋ විකුණුමක් එක් කරන්න</button></div></div>
           <div class="cards" id="sales-cards"></div>
           <section class="panel" style="margin-bottom:16px"><div class="panel-heading"><div><h3>ලැබිය යුතු ණය මුදල්</h3><p>කඩ සහ විකුණුම අනුව ඉතිරි ණය ශේෂය</p></div></div><div id="credit-table" class="table-wrap"></div></section>
+          <section class="panel" style="margin-bottom:16px"><div class="panel-heading"><div><h3>කඩ ලැයිස්තුව හා මාසික මිලදී ගැනීම්</h3><p>වැරදි කඩ නම් සකසන්න, සහ එක් එක් කඩේ මේ මාසයේ ගත්ත ප්‍රමාණය බලන්න</p></div><button class="button secondary small" type="button" data-action="add-shop">＋ කඩයක් එක් කරන්න</button></div><div id="shops-table" class="table-wrap"></div></section>
           <section class="panel" style="margin-bottom:16px"><div class="panel-heading"><div><h3>ණය අයකිරීම්</h3><p>තෝරාගත් මාසයේ කඩවලින් ලැබුණු මුදල්</p></div></div><div id="collections-table" class="table-wrap"></div></section>
           <section class="panel"><div class="panel-heading"><div><h3>විකුණුම් වාර්තාව</h3><p>තෝරාගත් මාසය</p></div></div><div id="sales-table" class="table-wrap"></div></section>
         </section>
@@ -1093,6 +1094,34 @@
           var sale = state.sales.find(function (item) { return item.id === collection.saleId; });
           return "<tr><td>" + esc(collection.date) + "</td><td class=\"product-name\">" + esc((sale && sale.shop) || "නම සඳහන් නැහැ") + "</td><td>" + esc((sale && sale.date) || "—") + "</td><td><strong>" + money(collection.amount) + "</strong></td><td>" + esc(collection.note || "—") + "</td></tr>";
         }), "මෙම මාසයේ ණය අයකිරීම් නැත.");
+        renderShops();
+      }
+      function renderShops() {
+        var shops = knownShops();
+        var monthSales = selected(state.sales);
+        var rows = shops.map(function (shopName) {
+          var shopMonthSales = monthSales.filter(function (s) { return String(s.shop || "").trim() === shopName; });
+          var monthPacks = shopMonthSales.reduce(function (n, s) { return n + (Number(s.quantity) || 0); }, 0);
+          var monthTotal = shopMonthSales.reduce(function (n, s) { return n + (Number(s.total) || 0); }, 0);
+          var byProduct = Object.create(null);
+          shopMonthSales.forEach(function (s) {
+            var pName = productName(s.productId);
+            byProduct[pName] = (byProduct[pName] || 0) + (Number(s.quantity) || 0);
+          });
+          var breakdown = Object.keys(byProduct).map(function (pName) {
+            return pName + ": " + byProduct[pName];
+          }).join(" · ");
+          var totalDebt = state.sales.reduce(function (n, s) {
+            if (s.paymentMode !== "credit" || String(s.shop || "").trim() !== shopName) return n;
+            return n + saleBalance(s);
+          }, 0);
+          var qtyCell = monthPacks > 0
+            ? "<strong>" + monthPacks + " packet</strong>" + (breakdown ? '<div class="muted" style="font-size:10px;white-space:normal">' + esc(breakdown) + "</div>" : "")
+            : '<span class="muted">0</span>';
+          var debtCell = totalDebt > 0 ? '<span class="stock-low">' + money(totalDebt) + "</span>" : '<span class="muted">Rs 0</span>';
+          return "<tr><td class=\"product-name\">" + esc(shopName) + "</td><td>" + qtyCell + "</td><td><strong>" + money(monthTotal) + "</strong></td><td>" + debtCell + '</td><td><button class="button secondary small" type="button" data-edit-shop="' + esc(shopName) + '">නම සකසන්න</button></td></tr>';
+        });
+        document.getElementById("shops-table").innerHTML = table(["කඩේ නම", "මේ මාසයේ ගත්ත ප්‍රමාණය", "මේ මාසයේ විකුණුම", "මුළු ඉතිරි ණය", ""], rows, "කඩ ලැයිස්තුව හිස්ය.");
       }
       function renderExpenses() {
         var expenses = selected(state.expenses).slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
@@ -1366,13 +1395,53 @@
       function knownShops() {
         var seen = Object.create(null);
         var list = [];
-        state.sales.forEach(function (sale) {
-          var name = String(sale.shop || "").trim();
+        function addShop(raw) {
+          var name = String(raw || "").trim();
           if (!name || seen[name]) return;
           seen[name] = true;
           list.push(name);
-        });
+        }
+        if (Array.isArray(state.shops)) state.shops.forEach(addShop);
+        state.sales.forEach(function (sale) { addShop(sale.shop); });
         return list.sort(function (a, b) { return a.localeCompare(b); });
+      }
+      function openAddShopForm() {
+        var body = formShell(
+          field("අලුත් කඩේ නම", "shopName", '<input required maxlength="60" name="shopName" placeholder="උදා: සිතාරිටි කඩේ">', true)
+        );
+        openModal("අලුත් කඩයක් එක් කරන්න", body);
+        var form = document.getElementById("entry-form");
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          var name = form.elements.shopName.value.trim();
+          if (!name) return showError("කඩේ නම ඇතුළත් කරන්න.");
+          if (!Array.isArray(state.shops)) state.shops = [];
+          if (knownShops().indexOf(name) === -1) state.shops.push(name);
+          saveState(); closeModal(); render(); notify("කඩය ලැයිස්තුවට එක් කළා.");
+        });
+      }
+      function openEditShopForm(oldName) {
+        var existingOptions = knownShops().filter(function (n) { return n !== oldName; })
+          .map(function (n) { return '<option value="' + esc(n) + '">'; }).join("");
+        var body = formShell(
+          field("දැනට ඇති නම", "oldName", '<input readonly value="' + esc(oldName) + '">', true) +
+          field("නිවැරදි නම (හෝ එකතු කළ යුතු කඩේ නම)", "newName", '<input required maxlength="60" name="newName" list="merge-shop-list" value="' + esc(oldName) + '">', true, "දැනටමත් ඇති කඩේක නමක් දැම්මොත් ඒ කඩ දෙකේම ගිණුම් එකතු වේ.")
+        ) + '<datalist id="merge-shop-list">' + existingOptions + "</datalist>";
+        openModal("කඩේ නම සකසන්න", body);
+        var form = document.getElementById("entry-form");
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          var newName = form.elements.newName.value.trim();
+          if (!newName) return showError("නිවැරදි කඩේ නම ඇතුළත් කරන්න.");
+          if (newName === oldName) { closeModal(); return; }
+          state.sales.forEach(function (sale) {
+            if (String(sale.shop || "").trim() === oldName) sale.shop = newName;
+          });
+          if (Array.isArray(state.shops)) {
+            state.shops = state.shops.map(function (n) { return String(n || "").trim() === oldName ? newName : n; });
+          }
+          saveState(); closeModal(); render(); notify("කඩේ නම යාවත්කාලීන කළා.");
+        });
       }
       function openSaleForm() {
         if (!state.products.length) { notify("පළමුව වර්ග කළමනාකරණයෙන් නිෂ්පාදනයක් එක් කරන්න."); navigate("products"); return; }
@@ -1809,10 +1878,13 @@
         if (nav) { navigate(nav.dataset.page); return; }
         var link = event.target.closest("[data-page-link]");
         if (link) { navigate(link.dataset.pageLink); return; }
+        var editShop = event.target.closest("[data-edit-shop]");
+        if (editShop) { openEditShopForm(editShop.dataset.editShop); return; }
         var action = event.target.closest("[data-action]");
         if (!action) return;
         if (action.dataset.action === "sale") openSaleForm();
         if (action.dataset.action === "collection") openCollectionForm(action.dataset.saleId);
+        if (action.dataset.action === "add-shop") openAddShopForm();
         if (action.dataset.action === "stock") openStockForm();
         if (action.dataset.action === "expense") openExpenseForm();
         if (action.dataset.action === "product") openProductForm();
