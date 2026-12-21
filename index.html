@@ -58,6 +58,8 @@
     .cards { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 15px; margin-bottom: 19px; }
     .card, .panel { background: var(--paper); border: 1px solid #edf0eb; border-radius: 14px; box-shadow: var(--shadow); }
     .card { padding: 17px 18px; min-height: 126px; }
+    .card.clickable { cursor: pointer; transition: transform .15s, border-color .15s, box-shadow .15s; }
+    .card.clickable:hover { transform: translateY(-2px); border-color: #9ec9aa; box-shadow: 0 14px 32px rgba(32, 54, 39, .11); }
     .card-top { display: flex; align-items: center; justify-content: space-between; color: var(--muted); font-size: 12px; }
     .card-icon { width: 30px; height: 30px; border-radius: 9px; display: grid; place-items: center; background: #f1f6f1; font-size: 15px; }
     .card-value { margin: 14px 0 3px; font-size: clamp(19px, 2vw, 25px); letter-spacing: -.5px; font-weight: 750; white-space: nowrap; }
@@ -907,20 +909,32 @@
         }).join("");
         select.value = monthFilter;
       }
-      function card(label, value, icon, caption, extraClass) {
-        return '<article class="card"><div class="card-top"><span>' + label + '</span><span class="card-icon">' + icon + '</span></div><div class="card-value ' + (extraClass || "") + '">' + value + '</div><div class="card-caption">' + caption + "</div></article>";
+      function card(label, value, icon, caption, extraClass, pageLink) {
+        var linkAttr = pageLink ? ' data-page-link="' + esc(pageLink) + '" role="button" tabindex="0"' : "";
+        var cls = "card" + (pageLink ? " clickable" : "");
+        return '<article class="' + cls + '"' + linkAttr + '><div class="card-top"><span>' + label + '</span><span class="card-icon">' + icon + '</span></div><div class="card-value ' + (extraClass || "") + '">' + value + '</div><div class="card-caption">' + caption + "</div></article>";
+      }
+      function purchaseSaleValue(purchases) {
+        return purchases.reduce(function (total, p) {
+          var product = state.products.find(function (item) { return item.id === p.productId; });
+          var price = product ? (Number(product.price) || 0) : 0;
+          return total + (Number(p.packs) || 0) * price;
+        }, 0);
       }
       function renderCards() {
         var data = dataForMonth();
-        document.getElementById("period-label").textContent = "මෙම මාසයේ ඔබේ ව්‍යාපාර තත්ත්වය මෙන්න.";
+        var approxSaleValue = purchaseSaleValue(data.purchases);
+        var currentStockSaleValue = state.products.reduce(function (total, p) {
+          return total + (Number(p.stock) || 0) * (Number(p.price) || 0);
+        }, 0);
+        document.getElementById("period-label").textContent = "මෙම මාසයේ ඔබේ ව්‍යාපාර තත්ත්වය මෙන්න (විස්තර බැලීමට card එකක් click කරන්න).";
         document.getElementById("summary-cards").innerHTML =
-          card("මුළු විකුණුම්", money(data.revenue), "↗", data.monthlySummary ? "පොතේ සටහන් කළ මාසික එකතුව" : data.sales.length + " විකුණුම් සටහන්") +
-          card("විකුණූ භාණ්ඩ පිරිවැය", data.cogs === null ? "—" : money(data.cogs), "▤", data.monthlySummary ? "තොග පිරිවැය තොරතුරු නැත" : "විකුණුම්වලට අදාළ තොග පිරිවැය") +
-          card("මුළු වියදම්", money(data.overhead), "↘", data.monthlySummary ? "පොතේ සටහන් කළ මාසික එකතුව" : data.expenses.length + " වියදම් සටහන්") +
-          card("ඇස්තමේන්තුගත ලාභය", data.profit === null ? "—" : money(data.profit), "◈", data.monthlySummary ? "තොග පිරිවැය වෙන්කර නැති නිසා ගණනය කළ නොහැක" : "විකුණුම් − භාණ්ඩ පිරිවැය − වියදම්", data.profit !== null && data.profit < 0 ? "profit-negative" : "profit-positive");
-        document.getElementById("summary-cards").innerHTML +=
-          card("මෙම මාසයේ ලැබුණු මුදල්", money(data.collected), "Rs", "cash sales + ණය අයකිරීම්") +
-          card("ලැබිය යුතු මුදල්", money(data.receivable), "◷", "මෙම මාසය අවසානයේ නොගෙවූ ණය");
+          card("තොග මිලදී ගැනීම්", money(data.purchaseCash), "▤", data.purchases.length + " මිලදී ගැනීම් · විස්තර බලන්න →", "", "stock") +
+          card("ඇස්තමේන්තු විකුණුම් වටිනාකම", money(approxSaleValue), "◈", "මිලදී ගත් තොගයේ කඩ මිල අගය →", "profit-positive", "stock") +
+          card("වෙනත් වියදම්", money(data.overhead), "↘", "ලේබල්, ප්‍රින්ට්, ඉන්ධන, පොලිතින් (" + data.expenses.length + ") →", "", "expenses") +
+          card("මුළු විකුණුම් (Sale Value)", money(data.revenue), "↗", data.sales.length + " විකුණුම් · විස්තර බලන්න →", "", "sales") +
+          card("මෙම මාසයේ ලැබුණු මුදල්", money(data.collected), "Rs", "cash sales + ණය අයකිරීම් →", "profit-positive", "sales") +
+          card("ලැබිය යුතු ණය මුදල්", money(data.receivable), "◷", "කඩවලින් ලැබීමට ඇති ඉතිරි මුදල් →", data.receivable > 0 ? "profit-negative" : "", "sales");
         document.getElementById("product-count").textContent = state.products.length + " වර්ග";
         document.getElementById("low-stock-count").textContent = state.products.filter(function (p) { return p.stock <= 10; }).length + " වර්ග";
         document.getElementById("sales-cards").innerHTML =
@@ -931,9 +945,9 @@
           card("ලැබුණු මුදල්", money(data.collected), "Rs", "විකුණුම් දිනයේ ලැබුණු + ණය අයකිරීම්") +
           card("ණයට ඉතිරි", money(data.receivable), "◷", "මේ මාසේ විකුණුම්වල නොගෙවූ ශේෂය");
         document.getElementById("stock-cards").innerHTML =
-          card("මිලදී ගැනීම්", money(data.purchaseCash), "▤", "තෝරාගත් මාසයේ තොග වියදම") +
-          card("තොගයට එකතු කළ packet", data.purchases.reduce(function (n, p) { return n + p.packs; }, 0).toLocaleString("en-LK"), "＋", data.purchases.length + " මිලදී ගැනීම් / batch") +
-          card("දැනට ඇති packet", state.products.reduce(function (n, p) { return n + p.stock; }, 0).toLocaleString("en-LK"), "◈", "සියලු වර්ගවල එකතුව") +
+          card("තොග මිලදී ගැනීම්", money(data.purchaseCash), "▤", "තෝරාගත් මාසයේ තොග වියදම") +
+          card("ඇස්තමේන්තු විකුණුම් වටිනාකම", money(approxSaleValue), "↗", "මෙම මාසයේ මිලදී ගත් තොගයේ කඩ මිල") +
+          card("දැනට ඉතිරි stock වටිනාකම", money(currentStockSaleValue), "◈", state.products.reduce(function (n, p) { return n + p.stock; }, 0).toLocaleString("en-LK") + " packet කඩ මිලට") +
           card("අඩු තොග", state.products.filter(function (p) { return p.stock <= 10; }).length + " වර්ග", "!", "packet 10 හෝ ඊට අඩු");
         document.getElementById("expense-cards").innerHTML =
           card("මුළු වියදම්", money(data.overhead), "↘", data.monthlySummary ? "පොතේ සටහන් කළ මාසික එකතුව" : data.expenses.length + " වියදම් සටහන්") +
@@ -1517,7 +1531,7 @@
         drawStockFields();
       }
       function openExpenseForm() {
-        var categories = ["ලේබල්", "පොලිතින්", "ප්‍රවාහන", "වැටුප්", "විදුලි / ජල", "වෙනත්"];
+        var categories = ["ලේබල්", "ප්‍රින්ට් / ෆොටෝකොපි", "පොලිතින්", "ඉන්ධන (Fuel)", "ප්‍රවාහන", "වැටුප්", "විදුලි / ජල", "වෙනත්"];
         var body = formShell(
           field("දිනය", "date", '<input type="date" name="date" value="' + today() + '" required>') +
           field("වියදම් කාණ්ඩය", "category", '<select name="category">' + categories.map(function (c) { return '<option>' + c + "</option>"; }).join("") + "</select>") +
