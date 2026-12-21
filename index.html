@@ -1376,20 +1376,36 @@
       }
       function openSaleForm() {
         if (!state.products.length) { notify("පළමුව වර්ග කළමනාකරණයෙන් නිෂ්පාදනයක් එක් කරන්න."); navigate("products"); return; }
-        var shopDatalist = '<datalist id="shop-suggestions">' + knownShops().map(function (name) { return '<option value="' + esc(name) + '">'; }).join("") + "</datalist>";
+        var shops = knownShops();
+        var saleShopOptions = '<option value="">— කඩේ තෝරන්න (අත්පිට මුදල් නම් විකල්ප) —</option>' +
+          shops.map(function (name) { return '<option value="' + esc(name) + '">' + esc(name) + "</option>"; }).join("") +
+          '<option value="__NEW__">＋ අලුත් කඩයක් එක් කරන්න</option>';
         var body = formShell(
           field("දිනය", "date", '<input type="date" name="date" value="' + today() + '" required>') +
           field("විකුණන ආකාරය", "unitMode", '<select name="unitMode"><option value="card">Card ගණන අනුව (10 / 20 packet)</option><option value="packet">Packet ගණන අනුව</option></select>') +
           field("වර්ගය", "product", '<select name="productId" required>' + productOptions() + "</select>", true) +
           field("Card ගණන", "quantity", '<input required type="number" min="1" step="1" name="quantity" placeholder="උදා: 1">', false, "") +
           field("ගෙවීමේ ක්‍රමය", "paymentMode", '<select name="paymentMode"><option value="cash">අත්පිට මුදල්</option><option value="credit">ණයට</option></select>') +
-          field("කඩේ නම", "shop", '<input maxlength="60" name="shop" list="shop-suggestions" placeholder="කඩේ නම">') +
+          field("කඩේ නම", "shopSelect", '<select name="shopSelect">' + saleShopOptions + "</select>") +
+          '<div id="sale-new-shop-wrap" class="field full hidden"><label for="field-saleNewShop">අලුත් කඩේ නම</label><input id="field-saleNewShop" maxlength="60" name="newShop" placeholder="අලුත් කඩේ නම ඇතුළත් කරන්න"></div>' +
           field("දැන් ලැබුණු මුදල (Rs)", "paidAmount", '<input type="number" min="0" step="0.01" name="paidAmount" value="0" disabled>', false, "ණයට දුන්නොත් දැන් ලැබුණු කොටසක් පමණක් ඇතුළත් කරන්න.") +
           field("කඩවලට දුන් එකතුව (Rs)", "total", '<input readonly name="total" value="Rs 0">', false, "කඩේට දෙන packet මිල අනුව.")
-        ) + shopDatalist + '<p id="sale-stock-preview" class="hint" style="margin-top:8px;font-weight:600;color:#185b39"></p>';
+        ) + '<p id="sale-stock-preview" class="hint" style="margin-top:8px;font-weight:600;color:#185b39"></p>';
         openModal("විකුණුමක් සටහන් කරන්න", body);
         var form = document.getElementById("entry-form");
         var qtyLabel = form.querySelector('label[for="field-quantity"]');
+        var newShopWrap = document.getElementById("sale-new-shop-wrap");
+        function syncSaleShopUI() {
+          var isNew = form.elements.shopSelect.value === "__NEW__";
+          var isCredit = form.elements.paymentMode.value === "credit";
+          newShopWrap.classList.toggle("hidden", !isNew);
+          form.elements.newShop.required = isNew && isCredit;
+          form.elements.shopSelect.required = isCredit;
+        }
+        form.elements.shopSelect.addEventListener("change", function () {
+          syncSaleShopUI();
+          if (this.value === "__NEW__") form.elements.newShop.focus();
+        });
         function getPacketQuantity() {
           var product = state.products.find(function (p) { return p.id === form.elements.productId.value; });
           var rawQty = Number(form.elements.quantity.value) || 0;
@@ -1415,9 +1431,9 @@
         updateTotal();
         form.elements.paymentMode.addEventListener("change", function () {
           var isCredit = this.value === "credit";
-          form.elements.shop.required = isCredit;
           form.elements.paidAmount.disabled = !isCredit;
           if (!isCredit) form.elements.paidAmount.value = "0";
+          syncSaleShopUI();
         });
         form.addEventListener("submit", function (event) {
           event.preventDefault();
@@ -1430,8 +1446,10 @@
           var paymentMode = form.elements.paymentMode.value;
           var paidAmount = paymentMode === "cash" ? total : Number(form.elements.paidAmount.value || 0);
           if (!Number.isFinite(paidAmount) || paidAmount < 0 || paidAmount > total) return showError("දැන් ලැබුණු මුදල විකුණුම් එකතුවට වඩා වැඩි හෝ අඩු නොවිය යුතුයි.");
-          if (paymentMode === "credit" && !form.elements.shop.value.trim()) return showError("ණයට දුන් කඩේ නම ඇතුළත් කරන්න.");
-          state.sales.push({ id: id(), date: form.elements.date.value, productId: product.id, quantity: quantity, unitPrice: product.price, total: total, cost: quantity * product.unitCost, paymentMode: paymentMode, shop: form.elements.shop.value.trim(), paidAmount: paidAmount });
+          var shopName = form.elements.shopSelect.value === "__NEW__" ? form.elements.newShop.value.trim() : form.elements.shopSelect.value.trim();
+          if (form.elements.shopSelect.value === "__NEW__" && !shopName) return showError("අලුත් කඩේ නම ඇතුළත් කරන්න.");
+          if (paymentMode === "credit" && !shopName) return showError("ණයට දුන් කඩේ නම තෝරන්න හෝ ඇතුළත් කරන්න.");
+          state.sales.push({ id: id(), date: form.elements.date.value, productId: product.id, quantity: quantity, unitPrice: product.price, total: total, cost: quantity * product.unitCost, paymentMode: paymentMode, shop: shopName, paidAmount: paidAmount });
           product.stock -= quantity;
           saveState(); closeModal(); render(); notify("විකුණුම සාර්ථකව සටහන් කළා.");
         });
