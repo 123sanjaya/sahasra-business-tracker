@@ -543,6 +543,7 @@
         <section id="page-expenses" class="page hidden">
           <div class="page-head"><div><h2>වියදම්</h2><p>ලේබල්, පොලිතින්, ප්‍රවාහන සහ වෙනත් වියදම් සටහන් කරන්න.</p></div><button class="button" data-action="expense">＋ වියදමක් එක් කරන්න</button></div>
           <div class="cards" id="expense-cards"></div>
+          <section class="panel" style="margin-bottom:16px"><div class="panel-heading"><div><h3>කාණ්ඩ අනුව වියදම් සාරාංශය</h3><p>තෝරාගත් මාසයේ සහ මුළු කාලයේ එක් එක් වියදම් වර්ගයේ එකතුව</p></div></div><div id="expense-category-table" class="table-wrap"></div></section>
           <section class="panel"><div class="panel-heading"><div><h3>වියදම් වාර්තාව</h3><p>තෝරාගත් මාසය</p></div></div><div id="expenses-table" class="table-wrap"></div></section>
         </section>
         <section id="page-products" class="page hidden">
@@ -1177,6 +1178,38 @@
       }
       function renderExpenses() {
         var expenses = selected(state.expenses).slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
+        var monthByCat = Object.create(null);
+        var countByCat = Object.create(null);
+        var allByCat = Object.create(null);
+        var allCats = Object.create(null);
+        expenses.forEach(function (e) {
+          var cat = String(e.category || "වෙනත්");
+          allCats[cat] = true;
+          monthByCat[cat] = (monthByCat[cat] || 0) + (Number(e.amount) || 0);
+          countByCat[cat] = (countByCat[cat] || 0) + 1;
+        });
+        state.expenses.forEach(function (e) {
+          var cat = String(e.category || "වෙනත්");
+          allCats[cat] = true;
+          allByCat[cat] = (allByCat[cat] || 0) + (Number(e.amount) || 0);
+        });
+        var sortedCats = Object.keys(allCats).sort(function (a, b) {
+          return (monthByCat[b] || 0) - (monthByCat[a] || 0) || (allByCat[b] || 0) - (allByCat[a] || 0);
+        });
+        var monthGrand = sortedCats.reduce(function (s, c) { return s + (monthByCat[c] || 0); }, 0);
+        var allGrand = sortedCats.reduce(function (s, c) { return s + (allByCat[c] || 0); }, 0);
+        var catRows = sortedCats.map(function (cat) {
+          var mVal = monthByCat[cat] || 0;
+          var aVal = allByCat[cat] || 0;
+          var cnt = countByCat[cat] || 0;
+          var pct = monthGrand > 0 && mVal > 0 ? (" <span class='muted'>(" + Math.round((mVal / monthGrand) * 100) + "%)</span>") : "";
+          return "<tr><td><span class=\"badge orange\">" + esc(cat) + "</span></td><td>" + cnt + "</td><td><strong>" + money(mVal) + "</strong>" + pct + "</td><td><strong>" + money(aVal) + "</strong></td></tr>";
+        });
+        if (catRows.length) {
+          catRows.push('<tr style="background:#f7faf6;font-weight:800"><td>මුළු එකතුව (Total)</td><td>' + expenses.length + '</td><td>' + money(monthGrand) + '</td><td>' + money(allGrand) + '</td></tr>');
+        }
+        document.getElementById("expense-category-table").innerHTML = table(["වියදම් කාණ්ඩය", "මේ මාසයේ වාර", "මේ මාසයේ වියදම", "මුළු එකතුව (සියලු මාස)"], catRows, "වියදම් සටහන් නැත.");
+
         var expenseRows = expenses.map(function (e) {
           var actions = '<button class="button secondary small" type="button" data-edit-expense="' + esc(e.id) + '">සකසන්න</button> <button class="button secondary small" type="button" style="color:var(--red)" data-delete-expense="' + esc(e.id) + '">මකන්න</button>';
           return "<tr><td>" + esc(e.date) + "</td><td><span class=\"badge orange\">" + esc(e.category) + "</span></td><td>" + esc(e.note || "—") + "</td><td><strong>" + money(e.amount) + "</strong></td><td>" + actions + "</td></tr>";
