@@ -235,7 +235,7 @@
       .shell { display: block; padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
       aside { position: fixed; z-index: 5; bottom: 0; left: 0; right: 0; width: auto; height: calc(64px + env(safe-area-inset-bottom, 0px)); padding: 5px 7px calc(5px + env(safe-area-inset-bottom, 0px)); border-right: 0; border-top: 1px solid var(--line); }
       .brand, .nav-label, .aside-note { display: none; }
-      .nav { height: 100%; grid-template-columns: repeat(6, 1fr); gap: 2px; }
+      .nav { height: 100%; grid-template-columns: repeat(7, 1fr); gap: 2px; }
       .nav button { padding: 4px 2px; flex-direction: column; justify-content: center; gap: 1px; font-size: 9px; text-align: center; border-radius: 8px; }
       .nav .icon { font-size: 16px; width: auto; }
       .topbar { height: calc(67px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 16px 0; }
@@ -460,6 +460,7 @@
       <nav class="nav" aria-label="ප්‍රධාන මෙනුව">
         <button class="active" data-page="overview"><span class="icon">▦</span>සාරාංශය</button>
         <button data-page="sales"><span class="icon">↗</span>විකුණුම්</button>
+        <button data-page="credits"><span class="icon">◷</span>ණය</button>
         <button data-page="stock"><span class="icon">▤</span>තොග සහ මිලදී ගැනීම්</button>
         <button data-page="expenses"><span class="icon">↘</span>වියදම්</button>
         <button data-page="products"><span class="icon">◈</span>වර්ග</button>
@@ -522,12 +523,16 @@
           </section>
         </section>
         <section id="page-sales" class="page hidden">
-          <div class="page-head"><div><h2>විකුණුම්</h2><p>කඩවලට යැවූ packet, cash සහ ණය විකුණුම් සටහන් කරන්න.</p></div><div><button class="button secondary" data-action="collection">＋ ණය මුදලක් අය කරන්න</button> <button class="button" data-action="sale">＋ විකුණුමක් එක් කරන්න</button></div></div>
+          <div class="page-head"><div><h2>විකුණුම්</h2><p>කඩවලට යැවූ packet, cash සහ ණය විකුණුම් සටහන් කරන්න.</p></div><div><button class="button secondary" data-page-link="credits">◷ ණය ලැයිස්තුව</button> <button class="button" data-action="sale">＋ විකුණුමක් එක් කරන්න</button></div></div>
           <div class="cards" id="sales-cards"></div>
-          <section class="panel" style="margin-bottom:16px"><div class="panel-heading"><div><h3>ලැබිය යුතු ණය මුදල්</h3><p>කඩ සහ විකුණුම අනුව ඉතිරි ණය ශේෂය</p></div></div><div id="credit-table" class="table-wrap"></div></section>
           <section class="panel" style="margin-bottom:16px"><div class="panel-heading"><div><h3>කඩ ලැයිස්තුව හා මාසික මිලදී ගැනීම්</h3><p>වැරදි කඩ නම් සකසන්න, සහ එක් එක් කඩේ මේ මාසයේ ගත්ත ප්‍රමාණය බලන්න</p></div><button class="button secondary small" type="button" data-action="add-shop">＋ කඩයක් එක් කරන්න</button></div><div id="shops-table" class="table-wrap"></div></section>
-          <section class="panel" style="margin-bottom:16px"><div class="panel-heading"><div><h3>ණය අයකිරීම්</h3><p>තෝරාගත් මාසයේ කඩවලින් ලැබුණු මුදල්</p></div></div><div id="collections-table" class="table-wrap"></div></section>
           <section class="panel"><div class="panel-heading"><div><h3>විකුණුම් වාර්තාව</h3><p>තෝරාගත් මාසය</p></div></div><div id="sales-table" class="table-wrap"></div></section>
+        </section>
+        <section id="page-credits" class="page hidden">
+          <div class="page-head"><div><h2>ණය කළමනාකරණය</h2><p>කඩවලින් ලැබිය යුතු ණය, ණය අයකිරීම් සහ බිල් ශේෂයන් බලන්න.</p></div><button class="button" data-action="collection">＋ ණය මුදලක් අය කරන්න</button></div>
+          <div class="cards" id="credit-cards"></div>
+          <section class="panel" style="margin-bottom:16px"><div class="panel-heading"><div><h3>ලැබිය යුතු ණය මුදල්</h3><p>කඩ සහ විකුණුම අනුව ඉතිරි ණය ශේෂය</p></div></div><div id="credit-table" class="table-wrap"></div></section>
+          <section class="panel"><div class="panel-heading"><div><h3>ණය අයකිරීම්</h3><p>තෝරාගත් මාසයේ කඩවලින් ලැබුණු මුදල්</p></div></div><div id="collections-table" class="table-wrap"></div></section>
         </section>
         <section id="page-stock" class="page hidden">
           <div class="page-head"><div><h2>තොග සහ මිලදී ගැනීම්</h2><p>තොග කිලෝ අනුව මිලදී ගෙන, Processing හරහා 50 / 100 Packet සහ Card සකසා තොගයට එක් කරන්න.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="button secondary" type="button" data-action="processing">⚙ Processing (Card සැකසීම)</button><button class="button" type="button" data-action="stock">＋ තොගයක් එක් කරන්න</button></div></div>
@@ -638,7 +643,7 @@
       var monthFilter = ledgerEntries.some(function (entry) { return entry.date && String(entry.date).slice(0, 7) === currentMonth; }) ? currentMonth : (latestLedgerMonth || currentMonth);
       var toastTimer;
       var monthNames = ["ජන", "පෙබ", "මාර්", "අප්‍රේ", "මැයි", "ජූනි", "ජූලි", "අගෝ", "සැප්", "ඔක්", "නොවැ", "දෙසැ"];
-      var pageNames = { overview: "ව්‍යාපාර සාරාංශය", sales: "විකුණුම්", stock: "තොග සහ මිලදී ගැනීම්", expenses: "වියදම්", products: "වර්ග කළමනාකරණය", management: "ගිණුම් කළමනාකරණය" };
+      var pageNames = { overview: "ව්‍යාපාර සාරාංශය", sales: "විකුණුම්", credits: "ණය කළමනාකරණය", stock: "තොග සහ මිලදී ගැනීම්", expenses: "වියදම්", products: "වර්ග කළමනාකරණය", management: "ගිණුම් කළමනාකරණය" };
       function hasLocalBackup() {
         try { return Boolean(localStorage.getItem(STORE_KEY)); }
         catch (error) { return false; }
@@ -994,9 +999,18 @@
           card("වෙනත් වියදම්", money(data.overhead), "↘", "ලේබල්, ප්‍රින්ට්, ඉන්ධන, පොලිතින් (" + data.expenses.length + ") →", "", "expenses") +
           card("මුළු විකුණුම් (Sale Value)", money(data.revenue), "↗", data.sales.length + " විකුණුම් · විස්තර බලන්න →", "", "sales") +
           card("මෙම මාසයේ ලැබුණු මුදල්", money(data.collected), "Rs", "cash sales + ණය අයකිරීම් →", "profit-positive", "sales") +
-          card("ලැබිය යුතු ණය මුදල්", money(data.receivable), "◷", "කඩවලින් ලැබීමට ඇති ඉතිරි මුදල් →", data.receivable > 0 ? "profit-negative" : "", "sales");
+          card("ලැබිය යුතු ණය මුදල්", money(data.receivable), "◷", "කඩවලින් ලැබීමට ඇති ඉතිරි මුදල් →", data.receivable > 0 ? "profit-negative" : "", "credits");
         document.getElementById("product-count").textContent = state.products.length + " වර්ග";
         document.getElementById("low-stock-count").textContent = state.products.filter(function (p) { return p.stock <= 10; }).length + " වර්ග";
+        var allOutstanding = state.sales.filter(function (sale) { return sale.paymentMode === "credit" && saleBalance(sale) > 0; });
+        var totalAllReceivable = allOutstanding.reduce(function (n, s) { return n + saleBalance(s); }, 0);
+        var debtShopCount = new Set(allOutstanding.map(function (s) { return String(s.shop || "").trim() || "නම සඳහන් නැහැ"; })).size;
+        var monthCollectedDebt = sum(selected(state.collections), "amount");
+        document.getElementById("credit-cards").innerHTML =
+          card("මුළු ලැබිය යුතු ණය", money(totalAllReceivable), "◷", allOutstanding.length + " ණය බිල් · කඩ " + debtShopCount + "ක්", totalAllReceivable > 0 ? "profit-negative" : "") +
+          card("මෙම මාසයේ අය කළ ණය", money(monthCollectedDebt), "Rs", selected(state.collections).length + " ණය අයකිරීම්", "profit-positive") +
+          card("මේ මාසයේ ඉතිරි ණය", money(data.receivable), "↗", "තෝරාගත් මාසයේ විකුණුම්වලින්", data.receivable > 0 ? "profit-negative" : "") +
+          card("තවම ගෙවිය යුතු ණය (පිටින්)", money(state.loanBalance), "−", "සාරාංශයෙන් වෙනස් කළ හැක");
         document.getElementById("sales-cards").innerHTML =
           card("මුළු විකුණුම්", money(data.revenue), "↗", data.monthlySummary ? "පොතේ සටහන් කළ මාසික එකතුව" : data.sales.length + " විකුණුම් සටහන්") +
           card("විකුණූ packet", data.sales.reduce(function (n, sale) { return n + sale.quantity; }, 0).toLocaleString("en-LK"), "▣", "තෝරාගත් මාසයේ") +
