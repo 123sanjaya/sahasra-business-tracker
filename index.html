@@ -1092,11 +1092,12 @@
         var sales = selected(state.sales).slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
         var saleRows = sales.map(function (s) {
           var payment = s.paymentMode === "credit" ? "ණය · " + money(saleBalance(s, monthFilter)) + " ඉතිරි" : "මුදල්";
-         return "<tr><td>" + esc(s.date) + "</td><td>" + esc(s.shop || "—") + "</td><td class=\"product-name\">" + esc(productName(s.productId)) + "</td><td>" + s.quantity + "</td><td><span class=\"badge " + (s.paymentMode === "credit" ? "orange" : "") + "\">" + payment + "</span></td><td><strong>" + money(s.total) + "</strong></td><td class=\"" + (s.total - s.cost < 0 ? "profit-negative" : "profit-positive") + "\">" + money(s.total - s.cost) + "</td></tr>";
+          var actions = '<button class="button secondary small" type="button" data-edit-sale="' + esc(s.id) + '">සකසන්න</button> <button class="button secondary small" type="button" style="color:var(--red)" data-delete-sale="' + esc(s.id) + '">මකන්න</button>';
+          return "<tr><td>" + esc(s.date) + "</td><td>" + esc(s.shop || "—") + "</td><td class=\"product-name\">" + esc(productName(s.productId)) + "</td><td>" + s.quantity + "</td><td><span class=\"badge " + (s.paymentMode === "credit" ? "orange" : "") + "\">" + payment + "</span></td><td><strong>" + money(s.total) + "</strong></td><td class=\"" + (s.total - s.cost < 0 ? "profit-negative" : "profit-positive") + "\">" + money(s.total - s.cost) + "</td><td>" + actions + "</td></tr>";
         });
         var summary = selected(state.monthlySummaries)[0];
-        if (summary) saleRows.push("<tr><td>" + esc(summary.date.slice(0, 7)) + "</td><td>මාසික එකතුව</td><td>පොතේ සාරාංශය</td><td>—</td><td><span class=\"badge\">ලැබී ඇත</span></td><td><strong>" + money(summary.income) + "</strong></td><td>විස්තර නොමැත</td></tr>");
-        document.getElementById("sales-table").innerHTML = table(["දිනය", "කඩ", "වර්ගය", "packet", "ගෙවීම", "කඩවලට දුන් විකුණුම", "ඇස්ත. ලාභය"], saleRows, "මෙම මාසයේ විකුණුම් සටහන් නැත.");
+        if (summary) saleRows.push("<tr><td>" + esc(summary.date.slice(0, 7)) + "</td><td>මාසික එකතුව</td><td>පොතේ සාරාංශය</td><td>—</td><td><span class=\"badge\">ලැබී ඇත</span></td><td><strong>" + money(summary.income) + "</strong></td><td>විස්තර නොමැත</td><td>—</td></tr>");
+        document.getElementById("sales-table").innerHTML = table(["දිනය", "කඩ", "වර්ගය", "packet", "ගෙවීම", "කඩවලට දුන් විකුණුම", "ඇස්ත. ලාභය", ""], saleRows, "මෙම මාසයේ විකුණුම් සටහන් නැත.");
         var outstanding = state.sales.filter(function (sale) { return sale.paymentMode === "credit" && saleBalance(sale, monthFilter) > 0; }).sort(function (a, b) { return a.date.localeCompare(b.date); });
         document.getElementById("credit-table").innerHTML = table(["දිනය", "කඩ", "වර්ගය", "මුළු ණය", "ලැබී ඇති", "ඉතිරි ණය", ""], outstanding.map(function (sale) {
           var balance = saleBalance(sale, monthFilter);
@@ -1460,6 +1461,111 @@
             state.shops = state.shops.map(function (n) { return String(n || "").trim() === oldName ? newName : n; });
           }
           saveState(); closeModal(); render(); notify("කඩේ නම යාවත්කාලීන කළා.");
+        });
+      }
+      function deleteSale(saleId) {
+        var idx = state.sales.findIndex(function (s) { return s.id === saleId; });
+        if (idx === -1) return;
+        var sale = state.sales[idx];
+        if (!window.confirm("මෙම විකුණුම (" + (sale.shop || productName(sale.productId)) + " · " + money(sale.total) + ") මකා දමන්නද? තොග ගණන ආපසු එකතු වේ.")) return;
+        var product = state.products.find(function (p) { return p.id === sale.productId; });
+        if (product) product.stock += (Number(sale.quantity) || 0);
+        state.collections = state.collections.filter(function (c) { return c.saleId !== sale.id; });
+        state.sales.splice(idx, 1);
+        saveState();
+        render();
+        notify("විකුණුම මකා තොගය ආපසු යාවත්කාලීන කළා.");
+      }
+      function openEditSaleForm(saleId) {
+        var sale = state.sales.find(function (s) { return s.id === saleId; });
+        if (!sale) return;
+        var shops = knownShops();
+        var saleShop = String(sale.shop || "").trim();
+        if (saleShop && shops.indexOf(saleShop) === -1) shops.push(saleShop);
+        var shopOpts = '<option value="">— කඩේ තෝරන්න —</option>' +
+          shops.map(function (name) { return '<option value="' + esc(name) + '">' + esc(name) + "</option>"; }).join("") +
+          '<option value="__NEW__">＋ අලුත් කඩයක් එක් කරන්න</option>';
+        var prodOpts = state.products.map(function (p) {
+          var avail = p.id === sale.productId ? (p.stock + sale.quantity) : p.stock;
+          return '<option value="' + esc(p.id) + '">' + esc(p.name) + " (උපරිම: " + avail + ")</option>";
+        }).join("");
+        var body = formShell(
+          field("දිනය", "date", '<input type="date" name="date" value="' + esc(sale.date) + '" required>') +
+          field("කඩේ නම", "shopSelect", '<select name="shopSelect">' + shopOpts + "</select>") +
+          '<div id="edit-sale-new-shop" class="field full hidden"><label for="field-editNewShop">අලුත් කඩේ නම</label><input id="field-editNewShop" maxlength="60" name="newShop" placeholder="අලුත් කඩේ නම"></div>' +
+          field("වර්ගය", "productId", '<select name="productId" required>' + prodOpts + "</select>", true) +
+          field("packet ගණන", "quantity", '<input required type="number" min="1" step="1" name="quantity" value="' + sale.quantity + '">') +
+          field("මුළු මුදල (Rs)", "total", '<input required type="number" min="0.01" step="0.01" name="total" value="' + sale.total + '">') +
+          field("ගෙවීමේ ක්‍රමය", "paymentMode", '<select name="paymentMode"><option value="cash">අත්පිට මුදල්</option><option value="credit">ණයට</option></select>') +
+          field("විකුණුම් දිනයේ ලැබුණු මුදල (Rs)", "paidAmount", '<input type="number" min="0" step="0.01" name="paidAmount" value="' + (Number(sale.paidAmount) || 0) + '">')
+        );
+        openModal("විකුණුම සකසන්න", body);
+        var form = document.getElementById("entry-form");
+        form.elements.shopSelect.value = saleShop;
+        form.elements.productId.value = sale.productId;
+        form.elements.paymentMode.value = sale.paymentMode || "cash";
+        var newShopWrap = document.getElementById("edit-sale-new-shop");
+        var manualTotal = false;
+
+        function syncEditUI() {
+          var isNew = form.elements.shopSelect.value === "__NEW__";
+          newShopWrap.classList.toggle("hidden", !isNew);
+          form.elements.newShop.required = isNew;
+          var isCash = form.elements.paymentMode.value === "cash";
+          form.elements.paidAmount.disabled = isCash;
+          if (isCash) form.elements.paidAmount.value = form.elements.total.value;
+        }
+        function updateEditTotal() {
+          if (!manualTotal) {
+            var p = state.products.find(function (item) { return item.id === form.elements.productId.value; });
+            var q = Number(form.elements.quantity.value) || 0;
+            form.elements.total.value = (p ? p.price : 0) * q;
+          }
+          syncEditUI();
+        }
+        form.elements.shopSelect.addEventListener("change", syncEditUI);
+        form.elements.paymentMode.addEventListener("change", syncEditUI);
+        form.elements.productId.addEventListener("change", function () { manualTotal = false; updateEditTotal(); });
+        form.elements.quantity.addEventListener("input", function () { manualTotal = false; updateEditTotal(); });
+        form.elements.total.addEventListener("input", function () { manualTotal = true; syncEditUI(); });
+        syncEditUI();
+
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          var oldProd = state.products.find(function (p) { return p.id === sale.productId; });
+          var newProd = state.products.find(function (p) { return p.id === form.elements.productId.value; });
+          var newQty = Number(form.elements.quantity.value);
+          var newTotal = Number(form.elements.total.value);
+          if (!newProd || !Number.isInteger(newQty) || newQty <= 0 || !Number.isFinite(newTotal) || newTotal <= 0) {
+            return showError("වර්ගය, packet ගණන සහ මුළු මුදල නිවැරදිව ඇතුළත් කරන්න.");
+          }
+          var available = newProd.stock + (oldProd && oldProd.id === newProd.id ? sale.quantity : 0);
+          if (newQty > available) {
+            return showError("ප්‍රමාණවත් තොග නැත (උපරිම " + available + " packet).");
+          }
+          var newPayMode = form.elements.paymentMode.value;
+          var newPaid = newPayMode === "cash" ? newTotal : Number(form.elements.paidAmount.value || 0);
+          if (!Number.isFinite(newPaid) || newPaid < 0 || newPaid > newTotal) {
+            return showError("ලැබුණු මුදල මුළු මුදලට වඩා වැඩි විය නොහැක.");
+          }
+          var shopName = form.elements.shopSelect.value === "__NEW__" ? form.elements.newShop.value.trim() : form.elements.shopSelect.value.trim();
+          if (form.elements.shopSelect.value === "__NEW__" && !shopName) return showError("අලුත් කඩේ නම ඇතුළත් කරන්න.");
+          if (newPayMode === "credit" && !shopName) return showError("ණය විකුණුමක් සඳහා කඩේ නම තෝරන්න.");
+
+          if (oldProd) oldProd.stock += sale.quantity;
+          newProd.stock -= newQty;
+          sale.date = form.elements.date.value;
+          sale.shop = shopName;
+          sale.productId = newProd.id;
+          sale.quantity = newQty;
+          sale.unitPrice = newTotal / newQty;
+          sale.total = newTotal;
+          sale.cost = newQty * newProd.unitCost;
+          sale.paymentMode = newPayMode;
+          sale.paidAmount = newPaid;
+          if (shopName && Array.isArray(state.shops) && state.shops.indexOf(shopName) === -1) state.shops.push(shopName);
+
+          saveState(); closeModal(); render(); notify("විකුණුම යාවත්කාලීන කළා.");
         });
       }
       function openSaleForm() {
@@ -2153,6 +2259,10 @@
         if (link) { navigate(link.dataset.pageLink); return; }
         var editShop = event.target.closest("[data-edit-shop]");
         if (editShop) { openEditShopForm(editShop.dataset.editShop); return; }
+        var editSale = event.target.closest("[data-edit-sale]");
+        if (editSale) { openEditSaleForm(editSale.dataset.editSale); return; }
+        var deleteSaleBtn = event.target.closest("[data-delete-sale]");
+        if (deleteSaleBtn) { deleteSale(deleteSaleBtn.dataset.deleteSale); return; }
         var action = event.target.closest("[data-action]");
         if (!action) return;
         if (action.dataset.action === "sale") openSaleForm();
