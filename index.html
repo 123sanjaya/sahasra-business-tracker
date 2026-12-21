@@ -209,6 +209,18 @@
     .bill-item-bal { font-weight: 700; color: var(--red); white-space: nowrap; }
     .bill-toggle { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; color: var(--green-dark); cursor: pointer; }
     .bill-toggle input[type="checkbox"] { width: auto; margin: 0; accent-color: var(--green); }
+    .sale-items-wrap { grid-column: 1 / -1; display: grid; gap: 8px; }
+    .sale-item-row { display: grid; grid-template-columns: 1.6fr .9fr .7fr auto; gap: 6px; align-items: center; padding: 8px; background: #fafcfa; border: 1px solid #e4ebe3; border-radius: 10px; }
+    .sale-item-row select, .sale-item-row input { padding: 8px 9px; font-size: 12px; }
+    .sale-item-meta { grid-column: 1 / -1; display: flex; justify-content: space-between; font-size: 10.5px; color: var(--muted); padding: 0 2px; }
+    .sale-row-remove { border: 0; background: #fdecec; color: var(--red); border-radius: 7px; width: 28px; height: 32px; font-size: 16px; line-height: 1; }
+    .sale-summary-box { grid-column: 1 / -1; background: #f6faf6; border: 1px solid #dce9dd; border-radius: 10px; padding: 11px 13px; display: grid; gap: 6px; font-size: 12px; }
+    .sale-summary-line { display: flex; justify-content: space-between; align-items: center; }
+    .sale-summary-line.grand { border-top: 1px dashed #c8dccb; padding-top: 6px; margin-top: 2px; font-weight: 800; font-size: 13.5px; color: var(--green-dark); }
+    @media (max-width: 520px) {
+      .sale-item-row { grid-template-columns: 1fr 1fr; }
+      .sale-item-row select[name="rowProduct"] { grid-column: 1 / -1; }
+    }
     .capital-form { display: grid; grid-template-columns: repeat(2, minmax(130px, 1fr)) auto; align-items: end; gap: 9px; margin-top: 14px; padding-top: 14px; border-top: 1px solid var(--line); }
     .capital-field { display: grid; gap: 6px; }
     .capital-form label { color: #657269; font-size: 11px; font-weight: 650; }
@@ -1456,77 +1468,200 @@
         var saleShopOptions = '<option value="">— කඩේ තෝරන්න (අත්පිට මුදල් නම් විකල්ප) —</option>' +
           shops.map(function (name) { return '<option value="' + esc(name) + '">' + esc(name) + "</option>"; }).join("") +
           '<option value="__NEW__">＋ අලුත් කඩයක් එක් කරන්න</option>';
+        var prodOptsHtml = state.products.map(function (p) {
+          return '<option value="' + esc(p.id) + '">' + esc(p.name) + " (තොග: " + p.stock + ")</option>";
+        }).join("");
+
         var body = formShell(
           field("දිනය", "date", '<input type="date" name="date" value="' + today() + '" required>') +
-          field("විකුණන ආකාරය", "unitMode", '<select name="unitMode"><option value="card">Card ගණන අනුව (10 / 20 packet)</option><option value="packet">Packet ගණන අනුව</option></select>') +
-          field("වර්ගය", "product", '<select name="productId" required>' + productOptions() + "</select>", true) +
-          field("Card ගණන", "quantity", '<input required type="number" min="1" step="1" name="quantity" placeholder="උදා: 1">', false, "") +
-          field("ගෙවීමේ ක්‍රමය", "paymentMode", '<select name="paymentMode"><option value="cash">අත්පිට මුදල්</option><option value="credit">ණයට</option></select>') +
           field("කඩේ නම", "shopSelect", '<select name="shopSelect">' + saleShopOptions + "</select>") +
           '<div id="sale-new-shop-wrap" class="field full hidden"><label for="field-saleNewShop">අලුත් කඩේ නම</label><input id="field-saleNewShop" maxlength="60" name="newShop" placeholder="අලුත් කඩේ නම ඇතුළත් කරන්න"></div>' +
-          field("දැන් ලැබුණු මුදල (Rs)", "paidAmount", '<input type="number" min="0" step="0.01" name="paidAmount" value="0" disabled>', false, "ණයට දුන්නොත් දැන් ලැබුණු කොටසක් පමණක් ඇතුළත් කරන්න.") +
-          field("කඩවලට දුන් එකතුව (Rs)", "total", '<input readonly name="total" value="Rs 0">', false, "කඩේට දෙන packet මිල අනුව.")
-        ) + '<p id="sale-stock-preview" class="hint" style="margin-top:8px;font-weight:600;color:#185b39"></p>';
+          '<div class="field full"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><label style="margin:0">විකුණන වර්ග</label><button type="button" id="add-sale-row-btn" class="button secondary small">＋ තව වර්ගයක් එක් කරන්න</button></div><div id="sale-items-wrap" class="sale-items-wrap"></div></div>' +
+          '<div class="sale-summary-box">' +
+            '<div class="sale-summary-line"><span class="muted">අද බිලේ මුළු මුදල</span><strong id="sum-today-bill">Rs 0</strong></div>' +
+            '<div class="sale-summary-line"><span class="muted">කලින් හිඟ මුදල (Previous Due)</span><strong id="sum-prev-debt" style="color:var(--red)">Rs 0</strong></div>' +
+            '<div class="sale-summary-line grand"><span>මුළු ගෙවිය යුතු එකතුව</span><span id="sum-grand-total">Rs 0</span></div>' +
+          '</div>' +
+          field("අද ලැබුණු මුදල (Rs)", "paidToday", '<input required type="number" min="0" step="0.01" name="paidToday" value="0">') +
+          field("ඉතිරි හිඟ මුදල (Rs)", "remainingDue", '<input readonly name="remainingDue" value="Rs 0" style="font-weight:700;color:var(--red)">') +
+          '<div class="field full" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="pay-today-btn" class="button secondary small">අද බිල ගෙව්වා</button><button type="button" id="pay-all-btn" class="button secondary small">සම්පූර්ණ මුදලම ගෙව්වා</button></div>'
+        );
         openModal("විකුණුමක් සටහන් කරන්න", body);
+
         var form = document.getElementById("entry-form");
-        var qtyLabel = form.querySelector('label[for="field-quantity"]');
+        var itemsWrap = document.getElementById("sale-items-wrap");
         var newShopWrap = document.getElementById("sale-new-shop-wrap");
-        function syncSaleShopUI() {
-          var isNew = form.elements.shopSelect.value === "__NEW__";
-          var isCredit = form.elements.paymentMode.value === "credit";
-          newShopWrap.classList.toggle("hidden", !isNew);
-          form.elements.newShop.required = isNew && isCredit;
-          form.elements.shopSelect.required = isCredit;
+        var manualPaid = false;
+
+        function currentShopName() {
+          return form.elements.shopSelect.value === "__NEW__"
+            ? form.elements.newShop.value.trim()
+            : form.elements.shopSelect.value.trim();
         }
+        function shopPrevBills(shopName) {
+          if (!shopName) return [];
+          return state.sales.filter(function (s) {
+            return s.paymentMode === "credit" && saleBalance(s) > 0 && String(s.shop || "").trim() === shopName;
+          }).sort(function (a, b) { return a.date.localeCompare(b.date); });
+        }
+        function rowPacks(rowEl) {
+          var pid = rowEl.querySelector('[name="rowProduct"]').value;
+          var unitMode = rowEl.querySelector('[name="rowUnit"]').value;
+          var qty = Number(rowEl.querySelector('[name="rowQty"]').value) || 0;
+          var product = state.products.find(function (p) { return p.id === pid; });
+          if (!product) return 0;
+          return unitMode === "card" ? qty * product.setSize : qty;
+        }
+        function addItemRow() {
+          var row = document.createElement("div");
+          row.className = "sale-item-row";
+          row.innerHTML =
+            '<select name="rowProduct" aria-label="වර්ගය">' + prodOptsHtml + '</select>' +
+            '<select name="rowUnit" aria-label="ආකාරය"><option value="card">Card</option><option value="packet">Packet</option></select>' +
+            '<input type="number" min="1" step="1" name="rowQty" value="1" aria-label="ප්‍රමාණය">' +
+            '<button type="button" class="sale-row-remove" title="ඉවත් කරන්න">×</button>' +
+            '<div class="sale-item-meta"><span class="row-pack-info"></span><strong class="row-total-info">Rs 0</strong></div>';
+          itemsWrap.appendChild(row);
+          row.querySelector('[name="rowProduct"]').addEventListener("change", recalc);
+          row.querySelector('[name="rowUnit"]').addEventListener("change", recalc);
+          row.querySelector('[name="rowQty"]').addEventListener("input", recalc);
+          row.querySelector(".sale-row-remove").addEventListener("click", function () {
+            if (itemsWrap.children.length <= 1) { notify("අවම වශයෙන් එක් වර්ගයක්වත් තිබිය යුතුයි."); return; }
+            row.remove();
+            recalc();
+          });
+          recalc();
+        }
+        function getTotals() {
+          var todayTotal = 0;
+          var rows = Array.prototype.slice.call(itemsWrap.children);
+          rows.forEach(function (row) {
+            var pid = row.querySelector('[name="rowProduct"]').value;
+            var product = state.products.find(function (p) { return p.id === pid; });
+            var packs = rowPacks(row);
+            var lineTotal = (product ? product.price : 0) * packs;
+            todayTotal += lineTotal;
+            var rem = product ? (product.stock - packs) : 0;
+            var packInfo = row.querySelector(".row-pack-info");
+            packInfo.textContent = packs + " packet · ඉතිරි තොග: " + rem;
+            packInfo.style.color = rem < 0 ? "#c4514b" : "";
+            row.querySelector(".row-total-info").textContent = money(lineTotal);
+          });
+          var sName = currentShopName();
+          var prevDebt = shopPrevBills(sName).reduce(function (sumVal, b) { return sumVal + saleBalance(b); }, 0);
+          return { todayTotal: todayTotal, prevDebt: prevDebt, grandTotal: todayTotal + prevDebt };
+        }
+        function recalc() {
+          var isNew = form.elements.shopSelect.value === "__NEW__";
+          newShopWrap.classList.toggle("hidden", !isNew);
+          form.elements.newShop.required = isNew;
+          var totals = getTotals();
+          document.getElementById("sum-today-bill").textContent = money(totals.todayTotal);
+          document.getElementById("sum-prev-debt").textContent = money(totals.prevDebt);
+          document.getElementById("sum-grand-total").textContent = money(totals.grandTotal);
+          if (!manualPaid) form.elements.paidToday.value = totals.todayTotal;
+          var paid = Number(form.elements.paidToday.value) || 0;
+          var remDue = Math.max(0, totals.grandTotal - paid);
+          form.elements.remainingDue.value = money(remDue);
+          form.elements.remainingDue.style.color = remDue > 0 ? "var(--red)" : "var(--green-dark)";
+        }
+
         form.elements.shopSelect.addEventListener("change", function () {
-          syncSaleShopUI();
+          recalc();
           if (this.value === "__NEW__") form.elements.newShop.focus();
         });
-        function getPacketQuantity() {
-          var product = state.products.find(function (p) { return p.id === form.elements.productId.value; });
-          var rawQty = Number(form.elements.quantity.value) || 0;
-          if (!product) return 0;
-          return form.elements.unitMode.value === "card" ? rawQty * product.setSize : rawQty;
-        }
-        function updateTotal() {
-          var product = state.products.find(function (p) { return p.id === form.elements.productId.value; });
-          var isCard = form.elements.unitMode.value === "card";
-          if (qtyLabel) qtyLabel.textContent = isCard ? "Card ගණන" : "packet ගණන";
-          var packs = getPacketQuantity();
-          form.elements.total.value = money((product ? product.price : 0) * packs);
-          var preview = document.getElementById("sale-stock-preview");
-          if (preview && product) {
-            var remaining = product.stock - packs;
-            preview.textContent = "අඩු වන packet: " + packs + " (Card 1 = " + product.setSize + " packet · " + money(product.setSize * product.price) + ") · විකුණුමෙන් පසු ඉතිරි: " + remaining + " packet";
-            preview.style.color = remaining < 0 ? "#c4514b" : "#185b39";
-          }
-        }
-        form.elements.unitMode.addEventListener("change", updateTotal);
-        form.elements.productId.addEventListener("change", updateTotal);
-        form.elements.quantity.addEventListener("input", updateTotal);
-        updateTotal();
-        form.elements.paymentMode.addEventListener("change", function () {
-          var isCredit = this.value === "credit";
-          form.elements.paidAmount.disabled = !isCredit;
-          if (!isCredit) form.elements.paidAmount.value = "0";
-          syncSaleShopUI();
+        form.elements.newShop.addEventListener("input", recalc);
+        form.elements.paidToday.addEventListener("input", function () {
+          manualPaid = true;
+          recalc();
         });
+        document.getElementById("add-sale-row-btn").addEventListener("click", addItemRow);
+        document.getElementById("pay-today-btn").addEventListener("click", function () {
+          manualPaid = true;
+          form.elements.paidToday.value = getTotals().todayTotal;
+          recalc();
+        });
+        document.getElementById("pay-all-btn").addEventListener("click", function () {
+          manualPaid = true;
+          form.elements.paidToday.value = getTotals().grandTotal;
+          recalc();
+        });
+        addItemRow();
+
         form.addEventListener("submit", function (event) {
           event.preventDefault();
-          var product = state.products.find(function (p) { return p.id === form.elements.productId.value; });
-          var rawQty = Number(form.elements.quantity.value);
-          var quantity = getPacketQuantity();
-          if (!product || !Number.isInteger(rawQty) || rawQty <= 0 || !Number.isInteger(quantity) || quantity <= 0) return showError("වර්ගය සහ ප්‍රමාණය පරීක්ෂා කරන්න.");
-          if (quantity > product.stock) return showError("ප්‍රමාණවත් තොග නැත. දැනට ඇති තොගය packet " + product.stock + " යි.");
-          var total = quantity * product.price;
-          var paymentMode = form.elements.paymentMode.value;
-          var paidAmount = paymentMode === "cash" ? total : Number(form.elements.paidAmount.value || 0);
-          if (!Number.isFinite(paidAmount) || paidAmount < 0 || paidAmount > total) return showError("දැන් ලැබුණු මුදල විකුණුම් එකතුවට වඩා වැඩි හෝ අඩු නොවිය යුතුයි.");
-          var shopName = form.elements.shopSelect.value === "__NEW__" ? form.elements.newShop.value.trim() : form.elements.shopSelect.value.trim();
-          if (form.elements.shopSelect.value === "__NEW__" && !shopName) return showError("අලුත් කඩේ නම ඇතුළත් කරන්න.");
-          if (paymentMode === "credit" && !shopName) return showError("ණයට දුන් කඩේ නම තෝරන්න හෝ ඇතුළත් කරන්න.");
-          state.sales.push({ id: id(), date: form.elements.date.value, productId: product.id, quantity: quantity, unitPrice: product.price, total: total, cost: quantity * product.unitCost, paymentMode: paymentMode, shop: shopName, paidAmount: paidAmount });
-          product.stock -= quantity;
+          var isNew = form.elements.shopSelect.value === "__NEW__";
+          var shopName = currentShopName();
+          if (isNew && !shopName) return showError("අලුත් කඩේ නම ඇතුළත් කරන්න.");
+
+          var rows = Array.prototype.slice.call(itemsWrap.children);
+          var items = [];
+          var demandByProduct = Object.create(null);
+          for (var i = 0; i < rows.length; i++) {
+            var row = rows[i];
+            var pid = row.querySelector('[name="rowProduct"]').value;
+            var rawQty = Number(row.querySelector('[name="rowQty"]').value);
+            var product = state.products.find(function (p) { return p.id === pid; });
+            var packs = rowPacks(row);
+            if (!product || !Number.isInteger(rawQty) || rawQty <= 0 || !Number.isInteger(packs) || packs <= 0) {
+              return showError("සියලුම වර්ග සහ ප්‍රමාණ නිවැරදිව ඇතුළත් කරන්න.");
+            }
+            demandByProduct[pid] = (demandByProduct[pid] || 0) + packs;
+            items.push({ product: product, packs: packs, total: packs * product.price });
+          }
+          for (var pidKey in demandByProduct) {
+            var prod = state.products.find(function (p) { return p.id === pidKey; });
+            if (demandByProduct[pidKey] > prod.stock) {
+              return showError(prod.name + " සඳහා ප්‍රමාණවත් තොග නැත (ඉතිරි " + prod.stock + " packet).");
+            }
+          }
+
+          var totals = getTotals();
+          var paidToday = Number(form.elements.paidToday.value || 0);
+          if (!Number.isFinite(paidToday) || paidToday < 0 || paidToday - totals.grandTotal > 0.005) {
+            return showError("අද ලැබුණු මුදල මුළු ගෙවිය යුතු එකතුවට (" + money(totals.grandTotal) + ") වඩා වැඩි විය නොහැක.");
+          }
+          var remainingDue = Math.max(0, totals.grandTotal - paidToday);
+          if (remainingDue > 0.005 && !shopName) {
+            return showError("හිඟ මුදලක් ඉතිරි වන විට කඩේ නම තෝරන්න හෝ ඇතුළත් කරන්න.");
+          }
+
+          var saleDate = form.elements.date.value;
+          var cashLeft = paidToday;
+          if (totals.prevDebt > 0 && cashLeft > 0) {
+            shopPrevBills(shopName).forEach(function (bill) {
+              if (cashLeft <= 0.005) return;
+              var bal = saleBalance(bill);
+              var pay = Math.min(bal, cashLeft);
+              if (pay > 0) {
+                state.collections.push({ id: id(), saleId: bill.id, date: saleDate, amount: Number(pay.toFixed(2)), note: "නව බිල සමඟ ගෙවීම" });
+                cashLeft -= pay;
+              }
+            });
+          }
+
+          items.forEach(function (item) {
+            var apply = Math.min(item.total, Math.max(0, cashLeft));
+            cashLeft -= apply;
+            var isFull = apply >= item.total - 0.005;
+            state.sales.push({
+              id: id(),
+              date: saleDate,
+              productId: item.product.id,
+              quantity: item.packs,
+              unitPrice: item.product.price,
+              total: item.total,
+              cost: item.packs * item.product.unitCost,
+              paymentMode: isFull ? "cash" : "credit",
+              shop: shopName,
+              paidAmount: isFull ? item.total : Number(apply.toFixed(2))
+            });
+            item.product.stock -= item.packs;
+          });
+
+          if (shopName && Array.isArray(state.shops) && state.shops.indexOf(shopName) === -1) {
+            state.shops.push(shopName);
+          }
           saveState(); closeModal(); render(); notify("විකුණුම සාර්ථකව සටහන් කළා.");
         });
       }
