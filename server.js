@@ -344,6 +344,17 @@ app.use("/api", function (req, res) {
 
 app.use("/assets", express.static(path.join(__dirname, "assets"), { maxAge: "7d" }));
 
+app.get("/manifest.webmanifest", function (req, res) {
+  res.type("application/manifest+json");
+  res.sendFile(path.join(__dirname, "manifest.webmanifest"));
+});
+
+app.get("/sw.js", function (req, res) {
+  res.setHeader("Cache-Control", "no-cache");
+  res.type("application/javascript");
+  res.sendFile(path.join(__dirname, "sw.js"));
+});
+
 app.get(["/", "/index.html"], function (req, res) {
   res.sendFile(path.join(__dirname, "index.html"));
 });

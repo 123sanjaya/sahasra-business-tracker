@@ -2,9 +2,15 @@
 <html lang="si">
 <head>
   <meta charset="utf-8">
-  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
   <meta name="theme-color" content="#141715">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="Sahasra">
+  <link rel="manifest" href="/manifest.webmanifest">
   <link rel="icon" type="image/png" href="/assets/logo.png">
+  <link rel="apple-touch-icon" href="/assets/logo.png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
@@ -214,13 +220,13 @@
       .topbar { padding: 0 23px; }
     }
     @media (max-width: 720px) {
-      .shell { display: block; padding-bottom: 68px; }
-      aside { position: fixed; z-index: 5; bottom: 0; left: 0; right: 0; width: auto; height: 64px; padding: 5px 7px; border-right: 0; border-top: 1px solid var(--line); }
+      .shell { display: block; padding-bottom: calc(68px + env(safe-area-inset-bottom, 0px)); }
+      aside { position: fixed; z-index: 5; bottom: 0; left: 0; right: 0; width: auto; height: calc(64px + env(safe-area-inset-bottom, 0px)); padding: 5px 7px calc(5px + env(safe-area-inset-bottom, 0px)); border-right: 0; border-top: 1px solid var(--line); }
       .brand, .nav-label, .aside-note { display: none; }
       .nav { height: 100%; grid-template-columns: repeat(6, 1fr); gap: 2px; }
       .nav button { padding: 4px 2px; flex-direction: column; justify-content: center; gap: 1px; font-size: 9px; text-align: center; border-radius: 8px; }
       .nav .icon { font-size: 16px; width: auto; }
-      .topbar { height: 67px; padding: 0 16px; }
+      .topbar { height: calc(67px + env(safe-area-inset-top, 0px)); padding: env(safe-area-inset-top, 0px) 16px 0; }
       .topbar h1 { font-size: 16px; }
       .content { padding: 20px 14px 28px; }
       .page-head { align-items: flex-start; }
@@ -410,7 +416,8 @@
           <p>📍 Nugagaha waththa, Kanda road, Kataragama</p>
           <p>📞 <a href="tel:+94761295946">076 129 59 46</a> &nbsp;•&nbsp; ලි.ප.අ: U/KATARA/1496</p>
         </div>
-        <div>
+        <div style="display:flex;gap:10px;flex-wrap:wrap;align-items:center">
+          <button id="install-app-btn" class="pub-btn-gold hidden" type="button">📲 App එක Install කරන්න</button>
           <button id="footer-login-btn" class="pub-btn-outline" type="button">කාර්ය මණ්ඩල පිවිසුම (Login)</button>
         </div>
       </div>
@@ -548,6 +555,8 @@
               <div class="panel-heading"><div><h3>දත්ත backup</h3><p>දත්ත JSON ගොනුවක් ලෙස බාගත කරගන්න හෝ පැරණි backup එකක් ආයාත කරන්න.</p></div></div>
               <div class="management-form">
                 <button id="export-button" class="button secondary" type="button">Backup එක බාගන්න</button>
+                <button id="dash-install-btn" class="button hidden" type="button">📲 Phone එකට App එක Install කරන්න</button>
+                <p id="ios-install-hint" class="hint hidden">iPhone / iPad (Safari): Share (⬆) ඔබා <strong>"Add to Home Screen"</strong> තෝරන්න.</p>
                 <div id="local-backup-note" class="hint hidden">මෙම browser එකේ පැරණි දත්ත තිබේ. පරණ app එකෙන් backup ගෙන මෙහි ආයාත කරන්න.</div>
                 <div id="import-control" class="field hidden"><label for="backup-file">Backup JSON ගොනුව</label><input id="backup-file" type="file" accept=".json,application/json"><p class="hint">ආයාත කිරීමෙන් දැනට cloud එකේ ඇති ගිණුම් දත්ත backup ගොනුවෙන් ප්‍රතිස්ථාපනය වේ.</p></div>
                 <p id="backup-message" class="auth-error" role="status"></p>
@@ -1888,6 +1897,37 @@
         render();
         notify("මුල් ආයෝජනය සහ ණය ශේෂය යාවත්කාලීන කළා.");
       });
+      (function () {
+        if ("serviceWorker" in navigator && window.location.protocol !== "file:") {
+          navigator.serviceWorker.register("/sw.js").catch(function (err) {
+            console.error("SW registration failed:", err);
+          });
+        }
+        var deferredInstallPrompt = null;
+        var pubInstallBtn = document.getElementById("install-app-btn");
+        var dashInstallBtn = document.getElementById("dash-install-btn");
+        var iosHint = document.getElementById("ios-install-hint");
+        var isStandalone = window.matchMedia("(display-mode: standalone)").matches || window.navigator.standalone === true;
+        var isIos = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+        if (isIos && !isStandalone && iosHint) iosHint.classList.remove("hidden");
+        window.addEventListener("beforeinstallprompt", function (event) {
+          event.preventDefault();
+          deferredInstallPrompt = event;
+          if (pubInstallBtn) pubInstallBtn.classList.remove("hidden");
+          if (dashInstallBtn) dashInstallBtn.classList.remove("hidden");
+        });
+        function triggerInstall() {
+          if (!deferredInstallPrompt) return;
+          deferredInstallPrompt.prompt();
+          deferredInstallPrompt.userChoice.finally(function () {
+            deferredInstallPrompt = null;
+            if (pubInstallBtn) pubInstallBtn.classList.add("hidden");
+            if (dashInstallBtn) dashInstallBtn.classList.add("hidden");
+          });
+        }
+        if (pubInstallBtn) pubInstallBtn.addEventListener("click", triggerInstall);
+        if (dashInstallBtn) dashInstallBtn.addEventListener("click", triggerInstall);
+      }());
       startApplication().then(function () {
         if (novemberImportSkipped) notify("නොවැම්බර් මාසයට දැනටමත් ගනුදෙනු ඇති නිසා එකතුව දෙවරක් නොවීමට පොත් සාරාංශය ස්වයංක්‍රීයව එක් කළේ නැත.");
       });

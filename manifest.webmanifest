@@ -1,0 +1,19 @@
+{
+  "name": "Sahasra Product | ව්‍යාපාර ගිණුම",
+  "short_name": "Sahasra",
+  "description": "සහස්‍රා නිෂ්පාදන ව්‍යාපාර ගිණුම් සහ තොග කළමනාකරණ පද්ධතිය",
+  "start_url": "/",
+  "scope": "/",
+  "display": "standalone",
+  "orientation": "portrait",
+  "background_color": "#141715",
+  "theme_color": "#141715",
+  "icons": [
+    {
+      "src": "/assets/logo.png",
+      "sizes": "512x512",
+      "type": "image/png",
+      "purpose": "any maskable"
+    }
+  ]
+}
