@@ -342,6 +342,8 @@ app.use("/api", function (req, res) {
   res.status(404).json({ error: "not_found" });
 });
 
+app.use("/assets", express.static(path.join(__dirname, "assets"), { maxAge: "7d" }));
+
 app.get(["/", "/index.html"], function (req, res) {
   res.sendFile(path.join(__dirname, "index.html"));
 });

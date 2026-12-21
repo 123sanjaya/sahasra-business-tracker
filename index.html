@@ -3,8 +3,12 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
-  <meta name="theme-color" content="#f5f7f2">
-  <title>Sahasra | ව්‍යාපාර ගිණුම</title>
+  <meta name="theme-color" content="#141715">
+  <link rel="icon" type="image/png" href="/assets/logo.png">
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Noto+Sans+Sinhala:wght@400;600;700;800&family=Plus+Jakarta+Sans:wght@500;600;700;800&display=swap" rel="stylesheet">
+  <title>Sahasra Product | සහස්‍රා නිෂ්පාදන</title>
   <style>
     :root {
       --ink: #1d2b24;
@@ -20,13 +24,14 @@
       --shadow: 0 12px 35px rgba(32, 54, 39, .06);
     }
     * { box-sizing: border-box; }
-    body { margin: 0; color: var(--ink); background: var(--bg); font-family: "Noto Sans Sinhala", "Iskoola Pota", "Segoe UI", sans-serif; font-size: 14px; }
+    body { margin: 0; color: var(--ink); background: var(--bg); font-family: "Noto Sans Sinhala", "Plus Jakarta Sans", "Iskoola Pota", "Segoe UI", sans-serif; font-size: 14px; }
     button, input, select { font: inherit; }
     button { cursor: pointer; }
     .shell { display: flex; min-height: 100vh; }
     aside { width: 248px; flex: 0 0 248px; padding: 27px 17px; background: #fff; border-right: 1px solid var(--line); display: flex; flex-direction: column; }
     .brand { display: flex; align-items: center; gap: 12px; padding: 0 10px 28px; }
-    .brand-mark { width: 42px; height: 42px; display: grid; place-items: center; border-radius: 14px; background: var(--green); color: white; font-weight: 800; font-size: 19px; }
+    .brand-mark { width: 46px; height: 46px; display: grid; place-items: center; border-radius: 14px; background: #141715; border: 1px solid rgba(245, 208, 26, .35); overflow: hidden; padding: 3px; flex-shrink: 0; }
+    .brand-mark img { width: 100%; height: 100%; object-fit: contain; display: block; }
     .brand strong { display: block; font-size: 17px; letter-spacing: .2px; }
     .brand span { color: var(--muted); font-size: 11px; }
     .nav-label { padding: 8px 12px; color: #a0aaa2; font-size: 10px; font-weight: 700; letter-spacing: 1px; }
@@ -93,12 +98,77 @@
     .product-name { font-weight: 700; }
     .stock-low { color: var(--red); font-weight: 700; }
     .yield-controls { max-width: 640px; }
-    .auth-screen { min-height: 100vh; display: grid; place-items: center; padding: 20px; }
-    .auth-card { width: min(420px, 100%); padding: 28px; background: white; border: 1px solid var(--line); border-radius: 16px; box-shadow: var(--shadow); }
-    .auth-card h1 { margin: 0 0 8px; font-size: 22px; }
-    .auth-card p { margin: 0 0 20px; color: var(--muted); line-height: 1.7; font-size: 12px; }
+    .auth-screen { min-height: 100vh; background: #faf8f2; color: #191c18; }
+    .pub-nav { position: sticky; top: 0; z-index: 8; background: rgba(20, 23, 21, .92); backdrop-filter: blur(12px); border-bottom: 1px solid rgba(245, 208, 26, .16); }
+    .pub-nav-inner { max-width: 1180px; margin: 0 auto; padding: 12px 24px; display: flex; align-items: center; justify-content: space-between; gap: 16px; }
+    .pub-logo-wrap { display: flex; align-items: center; gap: 12px; text-decoration: none; color: #fff; }
+    .pub-logo-wrap img { width: 52px; height: 38px; object-fit: contain; border-radius: 10px; }
+    .pub-logo-text strong { display: block; font-size: 16px; color: #f5d01a; letter-spacing: .3px; }
+    .pub-logo-text span { display: block; font-size: 11px; color: #b7beb8; }
+    .pub-links { display: flex; align-items: center; gap: 22px; }
+    .pub-links a { color: #e2e6e1; text-decoration: none; font-size: 13px; font-weight: 600; transition: color .15s; }
+    .pub-links a:hover { color: #f5d01a; }
+    .pub-btn-gold { border: 0; border-radius: 999px; background: linear-gradient(135deg, #f5d01a, #e2a412); color: #141715; padding: 10px 18px; font-weight: 800; font-size: 13px; box-shadow: 0 8px 20px rgba(245, 208, 26, .24); transition: transform .15s, box-shadow .15s; }
+    .pub-btn-gold:hover { transform: translateY(-1px); box-shadow: 0 12px 24px rgba(245, 208, 26, .34); }
+    .pub-btn-outline { border: 1px solid rgba(255, 255, 255, .28); border-radius: 999px; background: rgba(255, 255, 255, .06); color: #fff; padding: 10px 20px; font-weight: 700; font-size: 13px; text-decoration: none; display: inline-flex; align-items: center; gap: 8px; transition: background .15s, border-color .15s; }
+    .pub-btn-outline:hover { background: rgba(255, 255, 255, .14); border-color: #f5d01a; }
+    .pub-hero { background: radial-gradient(circle at 80% 20%, rgba(245, 208, 26, .18), transparent 45%), radial-gradient(circle at 15% 80%, rgba(35, 115, 75, .24), transparent 50%), #141715; color: #fff; padding: 64px 24px 72px; }
+    .pub-hero-inner { max-width: 1180px; margin: 0 auto; display: grid; grid-template-columns: 1.25fr .85fr; align-items: center; gap: 40px; }
+    .pub-pill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 14px; border-radius: 999px; background: rgba(245, 208, 26, .14); border: 1px solid rgba(245, 208, 26, .35); color: #f5d01a; font-size: 12px; font-weight: 700; margin-bottom: 18px; }
+    .pub-hero h1 { margin: 0 0 14px; font-size: clamp(28px, 4vw, 44px); line-height: 1.22; font-weight: 800; letter-spacing: -.3px; }
+    .pub-hero h1 span { color: #f5d01a; }
+    .pub-hero p { margin: 0 0 26px; color: #cbd2cc; font-size: 15px; line-height: 1.75; max-width: 560px; }
+    .pub-hero-actions { display: flex; flex-wrap: wrap; gap: 12px; align-items: center; }
+    .pub-hero-visual { display: grid; place-items: center; }
+    .pub-logo-card { width: min(360px, 100%); padding: 28px; border-radius: 28px; background: rgba(255, 255, 255, .04); border: 1px solid rgba(245, 208, 26, .25); box-shadow: 0 28px 60px rgba(0, 0, 0, .45); text-align: center; }
+    .pub-logo-card img { width: 100%; max-width: 280px; height: auto; display: block; margin: 0 auto 14px; filter: drop-shadow(0 12px 24px rgba(0,0,0,.4)); }
+    .pub-logo-card .pub-reg { font-size: 12px; color: #b9c2ba; letter-spacing: .4px; }
+    .pub-section { max-width: 1180px; margin: 0 auto; padding: 60px 24px; }
+    .pub-sec-head { text-align: center; max-width: 640px; margin: 0 auto 38px; }
+    .pub-sec-head .eyebrow { color: #b45309; font-size: 12px; font-weight: 800; letter-spacing: 1px; text-transform: uppercase; margin-bottom: 6px; }
+    .pub-sec-head h2 { margin: 0 0 10px; font-size: clamp(22px, 3vw, 30px); color: #141715; }
+    .pub-sec-head p { margin: 0; color: #646c65; font-size: 14px; line-height: 1.7; }
+    .pub-grid { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 20px; }
+    .prod-card { background: #fff; border: 1px solid #ece8dc; border-radius: 20px; padding: 22px; box-shadow: 0 10px 30px rgba(20, 23, 21, .04); display: flex; flex-direction: column; gap: 12px; transition: transform .18s, box-shadow .18s, border-color .18s; position: relative; overflow: hidden; }
+    .prod-card::before { content: ""; position: absolute; top: 0; left: 0; right: 0; height: 4px; background: linear-gradient(90deg, #f5d01a, #d97706); }
+    .prod-card:hover { transform: translateY(-4px); box-shadow: 0 18px 40px rgba(20, 23, 21, .09); border-color: #f5d01a; }
+    .prod-top { display: flex; align-items: flex-start; justify-content: space-between; gap: 12px; }
+    .prod-icon { width: 44px; height: 44px; border-radius: 13px; background: #fef7db; display: grid; place-items: center; font-size: 22px; flex-shrink: 0; }
+    .prod-prices { display: flex; flex-wrap: wrap; gap: 6px; justify-content: flex-end; }
+    .price-pill { padding: 4px 10px; border-radius: 999px; background: #141715; color: #f5d01a; font-size: 11px; font-weight: 800; white-space: nowrap; }
+    .price-pill.alt { background: #eef6f0; color: #185b39; border: 1px solid #cfe4d4; }
+    .prod-card h3 { margin: 0; font-size: 18px; color: #141715; }
+    .prod-en { font-size: 12px; color: #8c7a48; font-weight: 700; margin-top: -8px; }
+    .prod-ing { margin: 0; font-size: 12px; color: #5e665f; line-height: 1.65; flex: 1; }
+    .nutri-row { display: grid; grid-template-columns: repeat(3, 1fr); gap: 6px; padding-top: 10px; border-top: 1px dashed #ece8dc; text-align: center; }
+    .nutri-box { background: #faf8f2; border-radius: 10px; padding: 6px 4px; }
+    .nutri-box span { display: block; font-size: 10px; color: #7a8078; }
+    .nutri-box strong { display: block; font-size: 11px; color: #141715; margin-top: 2px; }
+    .pub-features { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 18px; }
+    .feat-card { background: #fff; border: 1px solid #ece8dc; border-radius: 18px; padding: 22px; }
+    .feat-card strong { display: block; font-size: 15px; margin: 10px 0 6px; color: #141715; }
+    .feat-card p { margin: 0; font-size: 12.5px; color: #646c65; line-height: 1.7; }
+    .pub-footer { background: #141715; color: #cbd2cc; padding: 42px 24px; border-top: 1px solid rgba(245, 208, 26, .2); }
+    .pub-footer-inner { max-width: 1180px; margin: 0 auto; display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: 24px; }
+    .pub-footer strong { color: #f5d01a; font-size: 16px; display: block; margin-bottom: 6px; }
+    .pub-footer p { margin: 3px 0; font-size: 13px; }
+    .pub-footer a { color: #f5d01a; text-decoration: none; font-weight: 700; }
+    .auth-card { width: min(420px, 100%); padding: 28px; background: white; border: 1px solid var(--line); border-radius: 20px; box-shadow: 0 24px 60px rgba(0, 0, 0, .28); position: relative; }
+    .auth-card h1 { margin: 0 0 8px; font-size: 21px; }
+    .auth-card p { margin: 0 0 18px; color: var(--muted); line-height: 1.7; font-size: 12px; }
     .auth-card .field { margin-bottom: 14px; }
     .auth-error { min-height: 20px; margin: 0 0 10px !important; color: var(--red) !important; }
+    @media (max-width: 960px) {
+      .pub-hero-inner { grid-template-columns: 1fr; text-align: center; }
+      .pub-hero p { margin-left: auto; margin-right: auto; }
+      .pub-hero-actions { justify-content: center; }
+      .pub-grid, .pub-features { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+    }
+    @media (max-width: 640px) {
+      .pub-links { display: none; }
+      .pub-grid, .pub-features { grid-template-columns: 1fr; }
+      .pub-hero { padding: 40px 18px 48px; }
+    }
     .management-grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; }
     .management-grid .panel { min-width: 0; }
     .management-form { display: grid; gap: 12px; }
@@ -163,22 +233,195 @@
 </head>
 <body>
   <section id="auth-screen" class="auth-screen">
-    <div class="auth-card">
-      <div class="brand-mark" style="margin-bottom:18px">S</div>
-      <h1>SAHASRA ව්‍යාපාර ගිණුම</h1>
-      <p>ඔබගේ ගිණුමට ඇතුළු වන්න. ලියාපදිංචි වීමට owner වෙතින් ගිණුමක් ලබාගන්න.</p>
-      <form id="login-form">
-        <div class="field"><label for="login-username">පරිශීලක නාමය</label><input id="login-username" name="username" autocomplete="username" required></div>
-        <div class="field"><label for="login-password">මුරපදය</label><input id="login-password" name="password" type="password" autocomplete="current-password" required></div>
-        <p id="login-error" class="auth-error" role="alert"></p>
-        <button class="button" type="submit">ඇතුළු වන්න</button>
-      </form>
+    <header class="pub-nav">
+      <div class="pub-nav-inner">
+        <a class="pub-logo-wrap" href="#top">
+          <img src="/assets/logo.png" alt="Sahasra Product Logo">
+          <div class="pub-logo-text">
+            <strong>සහස්‍රා නිෂ්පාදන</strong>
+            <span>SAHASRA PRODUCT • KATARAGAMA</span>
+          </div>
+        </a>
+        <nav class="pub-links" aria-label="Public navigation">
+          <a href="#public-products">නිෂ්පාදන</a>
+          <a href="#public-about">අප ගැන</a>
+          <a href="#public-contact">සම්බන්ධ වන්න</a>
+        </nav>
+        <button id="open-login-btn" class="pub-btn-gold" type="button">ගිණුමට පිවිසෙන්න</button>
+      </div>
+    </header>
+
+    <section id="top" class="pub-hero">
+      <div class="pub-hero-inner">
+        <div>
+          <div class="pub-pill">★ කතරගම සිට දේශීය රසයෙන්</div>
+          <h1>රසවත් හා නැවුම් <span>සහස්‍රා නිෂ්පාදන</span></h1>
+          <p>විවිධ කාලගුණික තත්වයන් යටතේ වුවද කල් ඉකුත්වීමේ දිනය තෙක් ගුණාත්මක බවින් සහ නැවුම් රසයෙන් යුතුව පිළියෙළ කරන දේශීය කෙටි ආහාර පෙළ.</p>
+          <div class="pub-hero-actions">
+            <a class="pub-btn-gold" style="text-decoration:none" href="#public-products">නිෂ්පාදන බලන්න</a>
+            <a class="pub-btn-outline" href="tel:+94761295946">📞 ඇණවුම්: 076 129 59 46</a>
+          </div>
+        </div>
+        <div class="pub-hero-visual">
+          <div class="pub-logo-card">
+            <img src="/assets/logo.png" alt="Sahasra Product">
+            <div class="pub-reg">ලියාපදිංචි අංකය: U/KATARA/1496</div>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <section id="public-products" class="pub-section">
+      <div class="pub-sec-head">
+        <div class="eyebrow">OUR PRODUCTS</div>
+        <h2>අපගේ නිෂ්පාදන පෙළ</h2>
+        <p>තොග සහ සිල්ලර වෙළඳපොළ සඳහා රු. 50/= සහ රු. 100/= පැකට් ප්‍රමාණවලින් ලබාගත හැක.</p>
+      </div>
+      <div class="pub-grid">
+        <article class="prod-card">
+          <div class="prod-top">
+            <div class="prod-icon">🥨</div>
+            <div class="prod-prices"><span class="price-pill">80g • රු. 100/=</span></div>
+          </div>
+          <h3>සීනි මුරුක්කු</h3>
+          <div class="prod-en">Sweet Murukku</div>
+          <p class="prod-ing"><strong>අඩංගු ද්‍රව්‍ය:</strong> තිරිඟු පිටි, සීනි, ලුණු, එළවළු තෙල්, Pineapple Essence</p>
+          <div class="nutri-row">
+            <div class="nutri-box"><span>සීනි / 100g</span><strong>20g</strong></div>
+            <div class="nutri-box"><span>ලුණු / 100g</span><strong>1g</strong></div>
+            <div class="nutri-box"><span>මේදය / 100g</span><strong>5g</strong></div>
+          </div>
+        </article>
+
+        <article class="prod-card">
+          <div class="prod-top">
+            <div class="prod-icon">🥣</div>
+            <div class="prod-prices"><span class="price-pill">70g • රු. 100/=</span><span class="price-pill alt">35g • රු. 50/=</span></div>
+          </div>
+          <h3>මික්ස්චර් බයිට්</h3>
+          <div class="prod-en">Mixture Bite</div>
+          <p class="prod-ing"><strong>අඩංගු ද්‍රව්‍ය:</strong> කඩල පිටි, කඩල, පරිප්පු, රටකජු, කරපිංචා, එළවළු තෙල්, ලුණු, මිරිස් කුඩු</p>
+          <div class="nutri-row">
+            <div class="nutri-box"><span>සීනි / 100g</span><strong>2.5g</strong></div>
+            <div class="nutri-box"><span>ලුණු / 100g</span><strong>1.8g</strong></div>
+            <div class="nutri-box"><span>මේදය / 100g</span><strong>22g</strong></div>
+          </div>
+        </article>
+
+        <article class="prod-card">
+          <div class="prod-top">
+            <div class="prod-icon">🥜</div>
+            <div class="prod-prices"><span class="price-pill">45g • රු. 100/=</span><span class="price-pill alt">22g • රු. 50/=</span></div>
+          </div>
+          <h3>මසාලා රටකජු</h3>
+          <div class="prod-en">Masala Peanuts</div>
+          <p class="prod-ing"><strong>අඩංගු ද්‍රව්‍ය:</strong> රටකජු, කඩල පිටි, ලුණු, එළවළු තෙල්, මිරිස් කුඩු</p>
+          <div class="nutri-row">
+            <div class="nutri-box"><span>සීනි / 100g</span><strong>4.2g</strong></div>
+            <div class="nutri-box"><span>ලුණු / 100g</span><strong>1.5g</strong></div>
+            <div class="nutri-box"><span>මේදය / 100g</span><strong>23g</strong></div>
+          </div>
+        </article>
+
+        <article class="prod-card">
+          <div class="prod-top">
+            <div class="prod-icon">🌰</div>
+            <div class="prod-prices"><span class="price-pill">46g • රු. 100/=</span><span class="price-pill alt">23g • රු. 50/=</span></div>
+          </div>
+          <h3>තෙල් රටකජු</h3>
+          <div class="prod-en">Roasted Peanuts</div>
+          <p class="prod-ing"><strong>අඩංගු ද්‍රව්‍ය:</strong> රටකජු, ලුණු, එළවළු තෙල්, මිරිස් කුඩු</p>
+          <div class="nutri-row">
+            <div class="nutri-box"><span>සීනි / 100g</span><strong>4g</strong></div>
+            <div class="nutri-box"><span>ලුණු / 100g</span><strong>0.5g</strong></div>
+            <div class="nutri-box"><span>මේදය / 100g</span><strong>48g</strong></div>
+          </div>
+        </article>
+
+        <article class="prod-card">
+          <div class="prod-top">
+            <div class="prod-icon">⭕</div>
+            <div class="prod-prices"><span class="price-pill">60g • රු. 100/=</span><span class="price-pill alt">30g • රු. 50/=</span></div>
+          </div>
+          <h3>රින් බයිට්</h3>
+          <div class="prod-en">Rin Bite</div>
+          <p class="prod-ing"><strong>අඩංගු ද්‍රව්‍ය:</strong> තිරිඟු පිටි, ලුණු, එළවළු තෙල්, මිරිස් කුඩු</p>
+          <div class="nutri-row">
+            <div class="nutri-box"><span>සීනි / 100g</span><strong>4g</strong></div>
+            <div class="nutri-box"><span>ලුණු / 100g</span><strong>1.5g</strong></div>
+            <div class="nutri-box"><span>මේදය / 100g</span><strong>48g</strong></div>
+          </div>
+        </article>
+
+        <article class="prod-card">
+          <div class="prod-top">
+            <div class="prod-icon">🍘</div>
+            <div class="prod-prices"><span class="price-pill">45g • රු. 100/=</span><span class="price-pill alt">22g • රු. 50/=</span></div>
+          </div>
+          <h3>ප්‍රයිම්ස් බයිට්</h3>
+          <div class="prod-en">Prims Bites</div>
+          <p class="prod-ing"><strong>අඩංගු ද්‍රව්‍ය:</strong> මඤ්ඤොක්කා පිටි, තිරිඟු පිටි, සහල් පිටි, ලුණු, මිරිස් කුඩු</p>
+          <div class="nutri-row">
+            <div class="nutri-box"><span>සීනි / 100g</span><strong>8g</strong></div>
+            <div class="nutri-box"><span>ලුණු / 100g</span><strong>3.5g</strong></div>
+            <div class="nutri-box"><span>මේදය / 100g</span><strong>4.5g</strong></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <section id="public-about" class="pub-section" style="padding-top:10px">
+      <div class="pub-features">
+        <div class="feat-card">
+          <div style="font-size:24px">✨</div>
+          <strong>පිරිසිදු හා නැවුම් නිෂ්පාදන</strong>
+          <p>තෝරාගත් උසස් අමුද්‍රව්‍ය භාවිතයෙන් සෞඛ්‍යාරක්ෂිතව නිෂ්පාදනය කර ඇත.</p>
+        </div>
+        <div class="feat-card">
+          <div style="font-size:24px">🏷️</div>
+          <strong>ලියාපදිංචි ව්‍යාපාරය</strong>
+          <p>ලියාපදිංචි අංක U/KATARA/1496 යටතේ නීත්‍යානුකූලව පවත්වාගෙන යන නිෂ්පාදන ආයතනයකි.</p>
+        </div>
+        <div class="feat-card">
+          <div style="font-size:24px">🚚</div>
+          <strong>තොග සහ සිල්ලර ඇණවුම්</strong>
+          <p>වෙළඳසැල් සහ බෙදාහරින්නන් සඳහා විශේෂ මිල ගණන් යටතේ නැවුම් තොග ලබාගත හැක.</p>
+        </div>
+      </div>
+    </section>
+
+    <footer id="public-contact" class="pub-footer">
+      <div class="pub-footer-inner">
+        <div>
+          <strong>SAHASRA PRODUCT — සහස්‍රා නිෂ්පාදන</strong>
+          <p>📍 Nugagaha waththa, Kanda road, Kataragama</p>
+          <p>📞 <a href="tel:+94761295946">076 129 59 46</a> &nbsp;•&nbsp; ලි.ප.අ: U/KATARA/1496</p>
+        </div>
+        <div>
+          <button id="footer-login-btn" class="pub-btn-outline" type="button">කාර්ය මණ්ඩල පිවිසුම (Login)</button>
+        </div>
+      </div>
+    </footer>
+
+    <div id="login-modal" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="login-modal-title">
+      <div class="auth-card">
+        <button id="close-login-btn" class="close" type="button" aria-label="වසන්න" style="position:absolute;top:16px;right:18px">×</button>
+        <div class="brand-mark" style="margin-bottom:14px"><img src="/assets/logo.png" alt="Sahasra"></div>
+        <h1 id="login-modal-title">SAHASRA ව්‍යාපාර ගිණුම</h1>
+        <p>ඔබගේ ගිණුමට ඇතුළු වන්න. ලියාපදිංචි වීමට owner වෙතින් ගිණුමක් ලබාගන්න.</p>
+        <form id="login-form">
+          <div class="field"><label for="login-username">පරිශීලක නාමය</label><input id="login-username" name="username" autocomplete="username" required></div>
+          <div class="field"><label for="login-password">මුරපදය</label><input id="login-password" name="password" type="password" autocomplete="current-password" required></div>
+          <p id="login-error" class="auth-error" role="alert"></p>
+          <button class="button" type="submit" style="width:100%">ඇතුළු වන්න</button>
+        </form>
+      </div>
     </div>
   </section>
   <div id="app-shell" class="shell hidden">
     <aside>
       <div class="brand">
-        <div class="brand-mark">S</div>
+        <div class="brand-mark"><img src="/assets/logo.png" alt="Sahasra"></div>
         <div><strong>SAHASRA</strong><span>ව්‍යාපාර ගිණුම</span></div>
       </div>
       <div class="nav-label">ප්‍රධාන මෙනුව</div>
@@ -1235,6 +1478,23 @@
         if (action.dataset.action === "expense") openExpenseForm();
         if (action.dataset.action === "product") openProductForm();
       });
+      (function () {
+        var loginModal = document.getElementById("login-modal");
+        function openLoginModal() {
+          loginModal.classList.remove("hidden");
+          setTimeout(function () { document.getElementById("login-username").focus(); }, 30);
+        }
+        function closeLoginModal() { loginModal.classList.add("hidden"); }
+        document.getElementById("open-login-btn").addEventListener("click", openLoginModal);
+        document.getElementById("footer-login-btn").addEventListener("click", openLoginModal);
+        document.getElementById("close-login-btn").addEventListener("click", closeLoginModal);
+        loginModal.addEventListener("click", function (event) {
+          if (event.target === loginModal) closeLoginModal();
+        });
+        document.addEventListener("keydown", function (event) {
+          if (event.key === "Escape" && !loginModal.classList.contains("hidden")) closeLoginModal();
+        });
+      }());
       document.getElementById("login-form").addEventListener("submit", function (event) {
         event.preventDefault();
         var form = event.currentTarget;
