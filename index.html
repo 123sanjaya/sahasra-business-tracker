@@ -561,6 +561,7 @@
                 <p id="ios-install-hint" class="hint hidden">iPhone / iPad (Safari): Share (⬆) ඔබා <strong>"Add to Home Screen"</strong> තෝරන්න.</p>
                 <div id="local-backup-note" class="hint hidden">මෙම browser එකේ පැරණි දත්ත තිබේ. පරණ app එකෙන් backup ගෙන මෙහි ආයාත කරන්න.</div>
                 <div id="import-control" class="field hidden"><label for="backup-file">Backup JSON ගොනුව</label><input id="backup-file" type="file" accept=".json,application/json"><p class="hint">ආයාත කිරීමෙන් දැනට cloud එකේ ඇති ගිණුම් දත්ත backup ගොනුවෙන් ප්‍රතිස්ථාපනය වේ.</p></div>
+                <button id="clear-sales-btn" class="button secondary hidden" type="button" style="color:var(--red);border:1px solid #f0d0ce">🗑 විකුණුම් හා කඩ නම් පමණක් මකන්න</button>
                 <p id="backup-message" class="auth-error" role="status"></p>
               </div>
             </section>
@@ -1237,6 +1238,7 @@
         document.getElementById("logout-button").classList.toggle("hidden", !isCloudMode);
         document.getElementById("owner-tools").classList.toggle("hidden", !isCloudMode || !currentUser || currentUser.role !== "owner");
         document.getElementById("import-control").classList.toggle("hidden", isCloudMode && (!currentUser || currentUser.role !== "owner"));
+        document.getElementById("clear-sales-btn").classList.toggle("hidden", isCloudMode && (!currentUser || currentUser.role !== "owner"));
         document.getElementById("local-backup-note").classList.toggle("hidden", !isCloudMode || !localBackupPresent);
         var userRows = managedUsers.map(function (user) {
           var action = user.isActive ? "අක්‍රිය කරන්න" : "සක්‍රිය කරන්න";
@@ -1992,6 +1994,22 @@
         }
         if (event.target.closest("#export-button")) {
           downloadBackup();
+          return;
+        }
+        if (event.target.closest("#clear-sales-btn")) {
+          if (!window.confirm("සියලුම විකුණුම්, ණය අයකිරීම් සහ කඩ නම් මකා දමා තොග ගණන් ආපසු සකසන්නද? (බඩු ගත් බිල් සහ වියදම් ඉතිරි වේ)")) return;
+          state.sales = [];
+          state.collections = [];
+          state.shops = [];
+          state.products.forEach(function (p) {
+            var totalIn = state.purchases.reduce(function (s, pur) {
+              return pur.productId === p.id ? s + (Number(pur.packs) || 0) : s;
+            }, 0);
+            p.stock = totalIn;
+          });
+          saveState();
+          render();
+          notify("විකුණුම් හා කඩ නම් මකා තොග යාවත්කාලීන කළා.");
           return;
         }
         var nav = event.target.closest("[data-page]");
