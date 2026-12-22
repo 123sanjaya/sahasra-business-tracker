@@ -536,7 +536,7 @@
           <section class="panel"><div class="panel-heading"><div><h3>ණය අයකිරීම්</h3><p>තෝරාගත් මාසයේ කඩවලින් ලැබුණු මුදල්</p></div></div><div id="collections-table" class="table-wrap"></div></section>
         </section>
         <section id="page-stock" class="page hidden">
-          <div class="page-head"><div><h2>තොග සහ මිලදී ගැනීම්</h2><p>තොග කිලෝ අනුව මිලදී ගෙන Processing හරහා 50 / 100 Packet සහ Card සකසන්න.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="button secondary" type="button" data-page-link="processing">⚙ Processing වෙත යන්න</button><button class="button" type="button" data-action="stock">＋ තොගයක් එක් කරන්න</button></div></div>
+          <div class="page-head"><div><h2>තොග සහ මිලදී ගැනීම්</h2><p>තොග කිලෝ අනුව මිලදී ගෙන Processing හරහා 50 / 100 Packet සහ Card සකසන්න.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="button secondary" type="button" data-page-link="processing">⚙ Processing වෙත යන්න</button><button class="button secondary" type="button" data-action="reconcile-stock">✓ Physical stock reconcile</button><button class="button" type="button" data-action="stock">＋ තොගයක් එක් කරන්න</button></div></div>
           <div class="cards" id="stock-cards"></div>
           <section class="panel" style="margin-bottom:16px"><div class="panel-heading"><div><h3>මාසික කිලෝ මිලදී ගැනීම් හා ඉතිරි අමු තොගය</h3><p>මේ මාසයේ කිලෝවලින් ගත් ප්‍රමාණය සහ Processing වලට දමා නැති ඉතිරි kg තොගය</p></div></div><div id="raw-monthly-summary" class="table-wrap"></div></section>
           <section class="panel" style="margin-bottom:16px"><div class="panel-heading"><div><h3>දැනට ඇති තොග (Packet / Card)</h3><p>විකිණීමට තිබෙන packet ප්‍රමාණය සහ ඒකක පිරිවැය</p></div></div><div id="stock-table" class="table-wrap"></div></section>
@@ -2352,6 +2352,86 @@
           notify(amount > 0 && newSaleData ? "ණය අයකිරීම සහ අලුත් බිල සටහන් කළා." : (newSaleData ? "අලුත් බිල සටහන් කළා." : "ණය අයකිරීම සාර්ථකව සටහන් කළා."));
         });
       }
+      function openStockReconcileForm() {
+        if (!state.products.length) {
+          notify("පළමුව වර්ගයක් එක් කරන්න.");
+          return;
+        }
+        var physicalDefaults = {
+          "prod-masala-100": { cards: 5, packets: 1, rawKg: 0 },
+          "prod-masala-50": { cards: 1, packets: 0, rawKg: 0 },
+          "prod-roasted-100": { cards: 7, packets: 9, rawKg: 2 },
+          "prod-roasted-50": { cards: 0, packets: 22, rawKg: 0 },
+          "prod-rin-100": { cards: 0, packets: 1, rawKg: 0 },
+          "prod-rin-50": { cards: 0, packets: 5, rawKg: 0 },
+          "prod-mixture-100": { cards: 1, packets: 6, rawKg: 1.6 },
+          "prod-mixture-50": { cards: 0, packets: 44, rawKg: 0 },
+          "prod-prims-100": { cards: 0, packets: 47, rawKg: 3 },
+          "prod-prims-50": { cards: 0, packets: 0, rawKg: 0 }
+        };
+        var rows = state.products.map(function (product) {
+          var defaults = physicalDefaults[product.id] || { cards: Math.floor((Number(product.stock) || 0) / product.setSize), packets: (Number(product.stock) || 0) % product.setSize, rawKg: Number(product.rawStockKg) || 0 };
+          return '<div class="field"><label>' + esc(product.name) + '</label></div>' +
+            '<div class="field"><label for="reconcile-card-' + esc(product.id) + '">Physical Card ගණන</label><input id="reconcile-card-' + esc(product.id) + '" name="card:' + esc(product.id) + '" type="number" min="0" step="1" value="' + defaults.cards + '"></div>' +
+            '<div class="field"><label for="reconcile-packet-' + esc(product.id) + '">Card එකෙන් ඉතිරි Packet</label><input id="reconcile-packet-' + esc(product.id) + '" name="packet:' + esc(product.id) + '" type="number" min="0" step="1" value="' + defaults.packets + '"></div>' +
+            '<div class="field"><label for="reconcile-raw-' + esc(product.id) + '">Physical අමු kg</label><input id="reconcile-raw-' + esc(product.id) + '" name="raw:' + esc(product.id) + '" type="number" min="0" step="0.01" value="' + defaults.rawKg + '"></div>';
+        }).join("");
+        openModal("✓ Physical stock reconcile", formShell(rows) +
+          '<p class="hint" style="margin-top:8px">මෙය sales records එකතු නොකරයි. දැනට ඇති app stock vs physical stock වෙනස Stock adjustment entries ලෙස සටහන් කරයි.</p>');
+        var form = document.getElementById("entry-form");
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          var adjustmentCount = 0;
+          var adjustmentDate = today();
+          state.products.forEach(function (product) {
+            var cardInput = form.elements["card:" + product.id];
+            var packetInput = form.elements["packet:" + product.id];
+            var rawInput = form.elements["raw:" + product.id];
+            var cards = Number(cardInput.value);
+            var extraPackets = Number(packetInput.value);
+            var rawKg = Number(rawInput.value);
+            if (!Number.isInteger(cards) || cards < 0 || !Number.isInteger(extraPackets) || extraPackets < 0 || !Number.isFinite(rawKg) || rawKg < 0) {
+              showError("Physical stock සංඛ්‍යා card/packet/kg වලට නිවැරදිව ඇතුළත් කරන්න.");
+              return;
+            }
+            var actualPacks = cards * product.setSize + extraPackets;
+            var previousPacks = Number(product.stock) || 0;
+            var previousUnitCost = Number(product.unitCost) || 0;
+            var previousRawKg = Number(product.rawStockKg) || 0;
+            var previousRawValue = Number(product.rawStockValue) || 0;
+            var avgRawCost = previousRawKg > 0 ? previousRawValue / previousRawKg : 0;
+            var actualRawValue = avgRawCost > 0 ? rawKg * avgRawCost : 0;
+            var packDelta = actualPacks - previousPacks;
+            var finishedValueDelta = actualPacks * previousUnitCost - previousPacks * previousUnitCost;
+            var rawKgDelta = rawKg - previousRawKg;
+            var rawValueDelta = actualRawValue - previousRawValue;
+            product.stock = actualPacks;
+            product.rawStockKg = rawKg;
+            product.rawStockValue = actualRawValue;
+            if (packDelta !== 0 || Math.abs(finishedValueDelta) > 0.005 || Math.abs(rawKgDelta) > 0.0001 || Math.abs(rawValueDelta) > 0.005) {
+              state.purchases.push({
+                id: id(),
+                date: adjustmentDate,
+                productId: product.id,
+                mode: "adjustment",
+                packs: 0,
+                totalCost: 0,
+                finishedCost: 0,
+                packDelta: packDelta,
+                finishedValueDelta: finishedValueDelta,
+                rawKgDelta: rawKgDelta,
+                rawValueDelta: rawValueDelta,
+                ingredients: "Physical stock reconciliation"
+              });
+              adjustmentCount++;
+            }
+          });
+          saveState();
+          closeModal();
+          render();
+          notify(adjustmentCount + " stock adjustment record/s added.");
+        });
+      }
       function openEditStockForm(productId) {
         var product = state.products.find(function (p) { return p.id === productId; });
         if (!product) return;
@@ -2851,6 +2931,7 @@
         if (action.dataset.action === "collection") openCollectionForm(action.dataset.saleId);
         if (action.dataset.action === "add-shop") openAddShopForm();
         if (action.dataset.action === "stock") openStockForm();
+        if (action.dataset.action === "reconcile-stock") openStockReconcileForm();
         if (action.dataset.action === "processing") openProcessingForm(action.dataset.rawId);
         if (action.dataset.action === "expense") openExpenseForm();
         if (action.dataset.action === "product") openProductForm();
