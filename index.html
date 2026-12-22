@@ -1768,19 +1768,28 @@
           field("කඩේ නම", "shopSelect", '<select name="shopSelect">' + saleShopOptions + "</select>") +
           '<div id="sale-new-shop-wrap" class="field full hidden"><label for="field-saleNewShop">අලුත් කඩේ නම</label><input id="field-saleNewShop" maxlength="60" name="newShop" placeholder="අලුත් කඩේ නම ඇතුළත් කරන්න"></div>' +
           '<div class="field full"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><label style="margin:0">විකුණන වර්ග</label><button type="button" id="add-sale-row-btn" class="button secondary small">＋ තව වර්ගයක් එක් කරන්න</button></div><div id="sale-items-wrap" class="sale-items-wrap"></div></div>' +
+          '<div class="field full"><label class="bill-toggle"><input type="checkbox" id="has-returns-toggle"> ↩ කඩෙන් ආපසු ගත් භාණ්ඩ (Return) තිබේ නම් එක් කරන්න</label></div>' +
+          '<div id="sale-returns-box" class="bill-box hidden">' +
+            '<div class="bill-box-head"><span>ආපසු ගත් භාණ්ඩ (Return)</span><button type="button" id="add-return-row-btn" class="button secondary small">＋ තව Return එකක්</button></div>' +
+            '<div id="sale-returns-wrap" class="sale-items-wrap"></div>' +
+          '</div>' +
           '<div class="sale-summary-box">' +
             '<div class="sale-summary-line"><span class="muted">අද බිලේ මුළු මුදල</span><strong id="sum-today-bill">Rs 0</strong></div>' +
+            '<div id="sum-return-row" class="sale-summary-line hidden"><span class="muted">ආපසු ගත් (Return) අඩු කිරීම</span><strong id="sum-return-total" style="color:var(--red)">− Rs 0</strong></div>' +
             '<div class="sale-summary-line"><span class="muted">කලින් හිඟ මුදල (Previous Due)</span><strong id="sum-prev-debt" style="color:var(--red)">Rs 0</strong></div>' +
             '<div class="sale-summary-line grand"><span>මුළු ගෙවිය යුතු එකතුව</span><span id="sum-grand-total">Rs 0</span></div>' +
           '</div>' +
           field("අද ලැබුණු මුදල (Rs)", "paidToday", '<input required type="number" min="0" step="0.01" name="paidToday" value="0">') +
           field("ඉතිරි හිඟ මුදල (Rs)", "remainingDue", '<input readonly name="remainingDue" value="Rs 0" style="font-weight:700;color:var(--red)">') +
-          '<div class="field full" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="pay-today-btn" class="button secondary small">අද බිල ගෙව්වා</button><button type="button" id="pay-all-btn" class="button secondary small">සම්පූර්ණ මුදලම ගෙව්වා</button></div>'
+          '<div class="field full" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="pay-today-btn" class="button secondary small">ශුද්ධ අද බිල ගෙව්වා</button><button type="button" id="pay-all-btn" class="button secondary small">සම්පූර්ණ මුදලම ගෙව්වා</button></div>'
         );
         openModal("විකුණුමක් සටහන් කරන්න", body);
 
         var form = document.getElementById("entry-form");
         var itemsWrap = document.getElementById("sale-items-wrap");
+        var returnsToggle = document.getElementById("has-returns-toggle");
+        var returnsBox = document.getElementById("sale-returns-box");
+        var returnsWrap = document.getElementById("sale-returns-wrap");
         var newShopWrap = document.getElementById("sale-new-shop-wrap");
         var manualPaid = false;
 
@@ -1823,6 +1832,29 @@
           });
           recalc();
         }
+        function addReturnRow() {
+          var row = document.createElement("div");
+          row.className = "sale-item-row";
+          row.innerHTML =
+            '<select name="rowProduct" aria-label="Return වර්ගය">' + prodOptsHtml + '</select>' +
+            '<select name="rowUnit" aria-label="ආකාරය"><option value="packet" selected>Packet</option><option value="card">Card</option></select>' +
+            '<input type="number" min="1" step="1" name="rowQty" value="1" aria-label="Return ප්‍රමාණය">' +
+            '<button type="button" class="sale-row-remove" title="ඉවත් කරන්න">×</button>' +
+            '<div class="sale-item-meta"><select name="rowRestock" style="width:auto;padding:3px 6px;font-size:10.5px"><option value="no">නරක් වූ / ඉවත් කරන (Damaged)</option><option value="yes">හොඳ තත්ත්වයේ (Stock එකට එක් කරන්න)</option></select><strong class="row-total-info" style="color:var(--red)">− Rs 0</strong></div>';
+          returnsWrap.appendChild(row);
+          row.querySelector('[name="rowProduct"]').addEventListener("change", recalc);
+          row.querySelector('[name="rowUnit"]').addEventListener("change", recalc);
+          row.querySelector('[name="rowQty"]').addEventListener("input", recalc);
+          row.querySelector(".sale-row-remove").addEventListener("click", function () {
+            row.remove();
+            if (!returnsWrap.children.length) {
+              returnsToggle.checked = false;
+              returnsBox.classList.add("hidden");
+            }
+            recalc();
+          });
+          recalc();
+        }
         function getTotals() {
           var todayTotal = 0;
           var rows = Array.prototype.slice.call(itemsWrap.children);
@@ -1838,9 +1870,22 @@
             packInfo.style.color = rem < 0 ? "#c4514b" : "";
             row.querySelector(".row-total-info").textContent = money(lineTotal);
           });
+          var returnTotal = 0;
+          if (returnsToggle.checked) {
+            Array.prototype.slice.call(returnsWrap.children).forEach(function (row) {
+              var pid = row.querySelector('[name="rowProduct"]').value;
+              var product = state.products.find(function (p) { return p.id === pid; });
+              var packs = rowPacks(row);
+              var lineRet = (product ? product.price : 0) * packs;
+              returnTotal += lineRet;
+              row.querySelector(".row-total-info").textContent = "− " + money(lineRet);
+            });
+          }
           var sName = currentShopName();
           var prevDebt = shopPrevBills(sName).reduce(function (sumVal, b) { return sumVal + saleBalance(b); }, 0);
-          return { todayTotal: todayTotal, prevDebt: prevDebt, grandTotal: todayTotal + prevDebt };
+          var netToday = Math.max(0, todayTotal - returnTotal);
+          var grandTotal = Math.max(0, todayTotal - returnTotal + prevDebt);
+          return { todayTotal: todayTotal, returnTotal: returnTotal, netToday: netToday, prevDebt: prevDebt, grandTotal: grandTotal };
         }
         function recalc() {
           var isNew = form.elements.shopSelect.value === "__NEW__";
@@ -1848,15 +1893,23 @@
           form.elements.newShop.required = isNew;
           var totals = getTotals();
           document.getElementById("sum-today-bill").textContent = money(totals.todayTotal);
+          document.getElementById("sum-return-row").classList.toggle("hidden", totals.returnTotal <= 0);
+          document.getElementById("sum-return-total").textContent = "− " + money(totals.returnTotal);
           document.getElementById("sum-prev-debt").textContent = money(totals.prevDebt);
           document.getElementById("sum-grand-total").textContent = money(totals.grandTotal);
-          if (!manualPaid) form.elements.paidToday.value = totals.todayTotal;
+          if (!manualPaid) form.elements.paidToday.value = totals.netToday;
           var paid = Number(form.elements.paidToday.value) || 0;
           var remDue = Math.max(0, totals.grandTotal - paid);
           form.elements.remainingDue.value = money(remDue);
           form.elements.remainingDue.style.color = remDue > 0 ? "var(--red)" : "var(--green-dark)";
         }
 
+        returnsToggle.addEventListener("change", function () {
+          returnsBox.classList.toggle("hidden", !this.checked);
+          if (this.checked && !returnsWrap.children.length) addReturnRow();
+          recalc();
+        });
+        document.getElementById("add-return-row-btn").addEventListener("click", addReturnRow);
         form.elements.shopSelect.addEventListener("change", function () {
           recalc();
           if (this.value === "__NEW__") form.elements.newShop.focus();
@@ -1869,7 +1922,7 @@
         document.getElementById("add-sale-row-btn").addEventListener("click", addItemRow);
         document.getElementById("pay-today-btn").addEventListener("click", function () {
           manualPaid = true;
-          form.elements.paidToday.value = getTotals().todayTotal;
+          form.elements.paidToday.value = getTotals().netToday;
           recalc();
         });
         document.getElementById("pay-all-btn").addEventListener("click", function () {
@@ -1900,9 +1953,28 @@
             demandByProduct[pid] = (demandByProduct[pid] || 0) + packs;
             items.push({ product: product, packs: packs, total: packs * product.price });
           }
+
+          var returnItems = [];
+          if (returnsToggle.checked) {
+            var retRows = Array.prototype.slice.call(returnsWrap.children);
+            for (var r = 0; r < retRows.length; r++) {
+              var rRow = retRows[r];
+              var rPid = rRow.querySelector('[name="rowProduct"]').value;
+              var rQty = Number(rRow.querySelector('[name="rowQty"]').value);
+              var rProd = state.products.find(function (p) { return p.id === rPid; });
+              var rPacks = rowPacks(rRow);
+              var restock = rRow.querySelector('[name="rowRestock"]').value === "yes";
+              if (!rProd || !Number.isInteger(rQty) || rQty <= 0 || !Number.isInteger(rPacks) || rPacks <= 0) {
+                return showError("Return වර්ග සහ ප්‍රමාණ නිවැරදිව ඇතුළත් කරන්න.");
+              }
+              returnItems.push({ product: rProd, packs: rPacks, total: rPacks * rProd.price, restock: restock });
+            }
+          }
+
           for (var pidKey in demandByProduct) {
             var prod = state.products.find(function (p) { return p.id === pidKey; });
-            if (demandByProduct[pidKey] > prod.stock) {
+            var restockBonus = returnItems.reduce(function (s, ri) { return (ri.restock && ri.product.id === pidKey) ? s + ri.packs : s; }, 0);
+            if (demandByProduct[pidKey] > prod.stock + restockBonus) {
               return showError(prod.name + " සඳහා ප්‍රමාණවත් තොග නැත (ඉතිරි " + prod.stock + " packet).");
             }
           }
@@ -1918,6 +1990,39 @@
           }
 
           var saleDate = form.elements.date.value;
+          if (!Array.isArray(state.returns)) state.returns = [];
+          returnItems.forEach(function (ri) {
+            state.returns.push({
+              id: id(),
+              date: saleDate,
+              shop: shopName,
+              productId: ri.product.id,
+              quantity: ri.packs,
+              unitPrice: ri.product.price,
+              total: ri.total,
+              restock: ri.restock
+            });
+            if (ri.restock) ri.product.stock += ri.packs;
+          });
+
+          var retLeft = totals.returnTotal;
+          items.forEach(function (item) {
+            var deduct = Math.min(item.total, retLeft);
+            item.netTotal = Number((item.total - deduct).toFixed(2));
+            retLeft -= deduct;
+          });
+          if (retLeft > 0.005 && totals.prevDebt > 0) {
+            shopPrevBills(shopName).forEach(function (bill) {
+              if (retLeft <= 0.005) return;
+              var bal = saleBalance(bill);
+              var adj = Math.min(bal, retLeft);
+              if (adj > 0) {
+                bill.total = Number(Math.max(0, bill.total - adj).toFixed(2));
+                retLeft -= adj;
+              }
+            });
+          }
+
           var cashLeft = paidToday;
           if (totals.prevDebt > 0 && cashLeft > 0) {
             shopPrevBills(shopName).forEach(function (bill) {
@@ -1932,20 +2037,20 @@
           }
 
           items.forEach(function (item) {
-            var apply = Math.min(item.total, Math.max(0, cashLeft));
+            var apply = Math.min(item.netTotal, Math.max(0, cashLeft));
             cashLeft -= apply;
-            var isFull = apply >= item.total - 0.005;
+            var isFull = apply >= item.netTotal - 0.005;
             state.sales.push({
               id: id(),
               date: saleDate,
               productId: item.product.id,
               quantity: item.packs,
-              unitPrice: item.product.price,
-              total: item.total,
+              unitPrice: item.netTotal / item.packs,
+              total: item.netTotal,
               cost: item.packs * item.product.unitCost,
               paymentMode: isFull ? "cash" : "credit",
               shop: shopName,
-              paidAmount: isFull ? item.total : Number(apply.toFixed(2))
+              paidAmount: isFull ? item.netTotal : Number(apply.toFixed(2))
             });
             item.product.stock -= item.packs;
           });
@@ -1953,7 +2058,8 @@
           if (shopName && Array.isArray(state.shops) && state.shops.indexOf(shopName) === -1) {
             state.shops.push(shopName);
           }
-          saveState(); closeModal(); render(); notify("විකුණුම සාර්ථකව සටහන් කළා.");
+          saveState(); closeModal(); render();
+          notify(returnItems.length ? "විකුණුම සහ Return සාර්ථකව සටහන් කළා." : "විකුණුම සාර්ථකව සටහන් කළා.");
         });
       }
       function openCollectionForm(saleId) {
