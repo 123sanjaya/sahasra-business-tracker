@@ -1268,9 +1268,9 @@
       }
       function renderStock() {
         var stocked = state.products.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
-        document.getElementById("stock-table").innerHTML = table(["වර්ගය", "ක්‍රමය", "packet බර", "packet / card තොගය", "අමු kg තොගය", "අමු තොග වටිනාකම", "ඒකක පිරිවැය"], stocked.map(function (p) {
+        document.getElementById("stock-table").innerHTML = table(["වර්ගය", "ක්‍රමය", "packet බර", "packet / card තොගය", "අමු kg තොගය", "අමු තොග වටිනාකම", "ඒකක පිරිවැය", ""], stocked.map(function (p) {
           var source = p.source === "homemade" ? "ගෙදර නිෂ්පාදිත" : "මිලදී ගත්";
-          return "<tr><td class=\"product-name\">" + esc(p.name) + "</td><td><span class=\"badge\">" + source + "</span></td><td>" + p.packGrams + " g</td><td class=\"" + (p.stock <= 10 ? "stock-low" : "") + "\">" + formatCardCount(p.stock, p.setSize) + "</td><td>" + p.rawStockKg.toFixed(2) + " kg</td><td>" + money(p.rawStockValue) + "</td><td>" + money(p.unitCost) + "</td></tr>";
+          return "<tr><td class=\"product-name\">" + esc(p.name) + "</td><td><span class=\"badge\">" + source + "</span></td><td>" + p.packGrams + " g</td><td class=\"" + (p.stock <= 10 ? "stock-low" : "") + "\">" + formatCardCount(p.stock, p.setSize) + "</td><td>" + p.rawStockKg.toFixed(2) + " kg</td><td>" + money(p.rawStockValue) + "</td><td>" + money(p.unitCost) + '</td><td><button class="button secondary small" type="button" data-edit-stock="' + esc(p.id) + '">සකසන්න</button></td></tr>';
         }), "තොග වර්ග නැත. පළමුව වර්ගයක් එක් කරන්න.");
       }
       function renderProcessing() {
@@ -2125,6 +2125,67 @@
           notify(amount > 0 && newSaleData ? "ණය අයකිරීම සහ අලුත් බිල සටහන් කළා." : (newSaleData ? "අලුත් බිල සටහන් කළා." : "ණය අයකිරීම සාර්ථකව සටහන් කළා."));
         });
       }
+      function openEditStockForm(productId) {
+        var product = state.products.find(function (p) { return p.id === productId; });
+        if (!product) return;
+        var currentCards = (Number(product.stock) || 0) / (product.setSize || 10);
+        var defaultUnitMode = Number.isInteger(currentCards) ? "card" : "packet";
+        var defaultQty = defaultUnitMode === "card" ? currentCards : (Number(product.stock) || 0);
+        var body = formShell(
+          field("වර්ගය", "prodName", '<input readonly value="' + esc(product.name) + '">', true) +
+          field("සකසන ආකාරය", "unitMode", '<select name="unitMode"><option value="card">Card ගණන අනුව (' + product.setSize + ' packet / card)</option><option value="packet">Packet ගණන අනුව</option></select>') +
+          field(defaultUnitMode === "card" ? "Card ගණන" : "Packet ගණන", "qty", '<input required type="number" min="0" step="1" name="qty" value="' + defaultQty + '">') +
+          field("අමු kg තොගය (kg)", "rawKg", '<input required type="number" min="0" step="0.01" name="rawKg" value="' + (Number(product.rawStockKg) || 0) + '">') +
+          field("ඒකක පිරිවැය (packet 1ක cost - Rs)", "unitCost", '<input required type="number" min="0" step="0.01" name="unitCost" value="' + (Number(product.unitCost) || 0) + '">')
+        ) + '<p id="edit-stock-preview" class="hint" style="margin-top:8px;font-weight:600;color:#185b39"></p>';
+        openModal("තොගය සකසන්න", body);
+        var form = document.getElementById("entry-form");
+        form.elements.unitMode.value = defaultUnitMode;
+        var qtyLbl = form.querySelector('label[for="field-qty"]');
+
+        function getPacks() {
+          var q = Number(form.elements.qty.value) || 0;
+          return form.elements.unitMode.value === "card" ? q * product.setSize : q;
+        }
+        function updatePreview() {
+          var isCard = form.elements.unitMode.value === "card";
+          if (qtyLbl) qtyLbl.textContent = isCard ? "Card ගණන" : "Packet ගණන";
+          var packs = getPacks();
+          var prev = document.getElementById("edit-stock-preview");
+          if (prev) prev.textContent = "නව තොගය: " + formatCardCount(packs, product.setSize) + " · කඩ මිල වටිනාකම: " + money(packs * product.price);
+        }
+        form.elements.unitMode.addEventListener("change", function () {
+          var isCard = this.value === "card";
+          form.elements.qty.value = isCard ? Math.floor((Number(form.elements.qty.value) || 0) / product.setSize) : ((Number(form.elements.qty.value) || 0) * product.setSize);
+          updatePreview();
+        });
+        form.elements.qty.addEventListener("input", updatePreview);
+        updatePreview();
+
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          var rawQty = Number(form.elements.qty.value);
+          var packs = getPacks();
+          var rawKg = Number(form.elements.rawKg.value);
+          var unitCost = Number(form.elements.unitCost.value);
+          if (!Number.isInteger(rawQty) || rawQty < 0 || !Number.isInteger(packs) || packs < 0) {
+            return showError("Card / Packet ගණන නිවැරදිව ඇතුළත් කරන්න.");
+          }
+          if (!Number.isFinite(rawKg) || rawKg < 0 || !Number.isFinite(unitCost) || unitCost < 0) {
+            return showError("අමු kg සහ ඒකක පිරිවැය නිවැරදිව ඇතුළත් කරන්න.");
+          }
+          if (product.rawStockKg > 0 && rawKg !== product.rawStockKg) {
+            var avgRawCost = product.rawStockValue / product.rawStockKg;
+            product.rawStockValue = Number((rawKg * avgRawCost).toFixed(2));
+          } else if (rawKg === 0) {
+            product.rawStockValue = 0;
+          }
+          product.stock = packs;
+          product.rawStockKg = rawKg;
+          product.unitCost = unitCost;
+          saveState(); closeModal(); render(); notify("තොගය සාර්ථකව යාවත්කාලීන කළා.");
+        });
+      }
       function openProcessingForm(preselectedRawId) {
         if (!state.products.length) { notify("පළමුව වර්ග කළමනාකරණයෙන් නිෂ්පාදනයක් එක් කරන්න."); navigate("products"); return; }
         var rawSources = state.products.filter(function (p) { return (Number(p.rawStockKg) || 0) > 0; });
@@ -2505,6 +2566,8 @@
         if (editExpenseBtn) { openExpenseForm(editExpenseBtn.dataset.editExpense); return; }
         var deleteExpenseBtn = event.target.closest("[data-delete-expense]");
         if (deleteExpenseBtn) { deleteExpense(deleteExpenseBtn.dataset.deleteExpense); return; }
+        var editStockBtn = event.target.closest("[data-edit-stock]");
+        if (editStockBtn) { openEditStockForm(editStockBtn.dataset.editStock); return; }
         var action = event.target.closest("[data-action]");
         if (!action) return;
         if (action.dataset.action === "sale") openSaleForm();
