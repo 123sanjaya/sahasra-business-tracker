@@ -995,20 +995,26 @@
       }
       function renderCards() {
         var data = dataForMonth();
-        var approxSaleValue = purchaseSaleValue(data.purchases);
         var currentStockSaleValue = state.products.reduce(function (total, p) {
           return total + (Number(p.stock) || 0) * (Number(p.price) || 0);
         }, 0);
+        var currentStockCostValue = state.products.reduce(function (total, p) {
+          return total + ((Number(p.stock) || 0) * (Number(p.unitCost) || 0)) + (Number(p.rawStockValue) || 0);
+        }, 0);
+        var monthProcs = data.purchases.filter(function (p) { return p.mode === "processing"; });
+        var monthProcPacks = monthProcs.reduce(function (n, p) { return n + (Number(p.packs) || 0); }, 0);
+        var monthProcKg = monthProcs.reduce(function (n, p) { return n + (Number(p.usedKg) || 0); }, 0);
         var cashInHand = state.openingCapital + totalCollected() + sum(state.monthlySummaries, "cashReceived") - sum(state.purchases, "totalCost") - (sum(state.expenses, "amount") + sum(state.monthlySummaries, "spending"));
         document.getElementById("period-label").textContent = "මෙම මාසයේ ඔබේ ව්‍යාපාර තත්ත්වය මෙන්න (විස්තර බැලීමට card එකක් click කරන්න).";
         document.getElementById("summary-cards").innerHTML =
           card("අතේ ඇති මුදල් (Cash in Hand)", money(cashInHand), "💵", "මුළු ලැබුණු මුදල් − මිලදී ගැනීම් − වියදම්", cashInHand < 0 ? "profit-negative" : "profit-positive") +
-          card("තොග මිලදී ගැනීම්", money(data.purchaseCash), "▤", data.purchases.length + " මිලදී ගැනීම් · විස්තර බලන්න →", "", "stock") +
-          card("ඇස්තමේන්තු විකුණුම් වටිනාකම", money(approxSaleValue), "◈", "මිලදී ගත් තොගයේ කඩ මිල අගය →", "profit-positive", "stock") +
-          card("වෙනත් වියදම්", money(data.overhead), "↘", "ලේබල්, ප්‍රින්ට්, ඉන්ධන, පොලිතින් (" + data.expenses.length + ") →", "", "expenses") +
-          card("මුළු විකුණුම් (Sale Value)", money(data.revenue), "↗", data.sales.length + " විකුණුම් · විස්තර බලන්න →", "", "sales") +
+          card("මුළු විකුණුම් (Sales)", money(data.revenue), "↗", data.sales.length + " විකුණුම් · විස්තර බලන්න →", "", "sales") +
           card("මෙම මාසයේ ලැබුණු මුදල්", money(data.collected), "Rs", "cash sales + ණය අයකිරීම් →", "profit-positive", "sales") +
-          card("ලැබිය යුතු ණය මුදල්", money(data.receivable), "◷", "කඩවලින් ලැබීමට ඇති ඉතිරි මුදල් →", data.receivable > 0 ? "profit-negative" : "", "credits");
+          card("ලැබිය යුතු ණය මුදල්", money(data.receivable), "◷", "කඩවලින් ලැබීමට ඇති ඉතිරි මුදල් →", data.receivable > 0 ? "profit-negative" : "", "credits") +
+          card("ඉතිරි තොගයේ වටිනාකම (ගත් මිලට)", money(currentStockCostValue), "▤", state.products.reduce(function (n, p) { return n + p.stock; }, 0) + " packet + " + state.products.reduce(function (n, p) { return n + (Number(p.rawStockKg) || 0); }, 0).toFixed(2) + " kg →", "", "stock") +
+          card("Processing කළ ප්‍රමාණය", monthProcPacks.toLocaleString("en-LK") + " packet", "⚙", monthProcKg.toFixed(2) + " kg · " + monthProcs.length + " සටහන් →", "", "processing") +
+          card("වෙනත් වියදම්", money(data.overhead), "↘", "ලේබල්, ප්‍රින්ට්, ඉන්ධන, පොලිතින් (" + data.expenses.length + ") →", "", "expenses") +
+          card("ශුද්ධ ලාභය (Net Profit)", data.profit === null ? "—" : money(data.profit), "◈", data.monthlySummary ? "සාරාංශ මාසය" : "විකුණුම් − විකුණූ තොග පිරිවැය − වියදම්", data.profit !== null && data.profit < 0 ? "profit-negative" : "profit-positive");
         document.getElementById("product-count").textContent = state.products.length + " වර්ග";
         document.getElementById("low-stock-count").textContent = state.products.filter(function (p) { return p.stock <= 10; }).length + " වර්ග";
         var allOutstanding = state.sales.filter(function (sale) { return sale.paymentMode === "credit" && saleBalance(sale) > 0; });
@@ -1058,15 +1064,15 @@
         var hasUnitemizedSummary = state.monthlySummaries.length > 0;
         var realizedProfit = hasUnitemizedSummary ? null : allSales - allSalesCosts - allExpenses;
         var stockMargin = stockSalesValue - currentInventory.totalValue;
-        var worthAtSalePrice = cashBalance + allReceivable + stockSalesValue - state.loanBalance;
+        var worthAtCost = cashBalance + allReceivable + currentInventory.totalValue - state.loanBalance;
         var projectedProfit = realizedProfit === null ? null : realizedProfit + stockMargin;
         document.getElementById("business-worth-cards").innerHTML =
-          card("දැනට stock විකුණුම් වටිනාකම", money(stockSalesValue), "▤", "කඩ මිලට packet + අමු kg වලින් හදන packet") +
-          card("දැනට stock පිරිවැය", money(currentInventory.totalValue), "◈", "ඉතිරි භාණ්ඩවල cost value") +
+          card("දැනට stock වටිනාකම (ගත් මිලට)", money(currentInventory.totalValue), "◈", "ඉතිරි packet + අමු kg වල cost value") +
+          card("විකුණුවොත් ලැබෙන අගය (කඩ මිලට)", money(stockSalesValue), "▤", "ඉතිරි stock කඩ මිලට ඇස්තමේන්තුව") +
           card("ඇස්තමේන්තු cash balance", money(cashBalance), "↔", "යෙදූ මුදල + sales − purchases − expenses", cashBalance < 0 ? "profit-negative" : "") +
           card("ලැබිය යුතු ණය", money(allReceivable), "◷", "තවම අය කර නොගත් credit sales") +
           card("තවම ගෙවිය යුතු ණය", money(state.loanBalance), "−", "පිටින් ගත් ණය ශේෂය; වෙනස් කළ හැක") +
-          card("මුළු වටිනාකම (ණය අඩු කළ පසු)", money(worthAtSalePrice), "◆", "cash + ලැබිය යුතු ණය + කඩ මිල stock − ණය");
+          card("ව්‍යාපාරයේ ශුද්ධ වටිනාකම (ගත් මිලට)", money(worthAtCost), "◆", "cash + ලැබිය යුතු ණය + ගත් මිල stock − ණය");
         var rows = [
           ["මෙතෙක් ලැබූ ලාභය (සැබෑ විකුණුම්)", realizedProfit],
           ["දැනට stock විකුණුවොත් අමතර margin", stockMargin],
