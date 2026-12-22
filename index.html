@@ -539,6 +539,7 @@
           <div class="page-head"><div><h2>තොග සහ මිලදී ගැනීම්</h2><p>තොග කිලෝ අනුව මිලදී ගෙන Processing හරහා 50 / 100 Packet සහ Card සකසන්න.</p></div><div style="display:flex;gap:8px;flex-wrap:wrap"><button class="button secondary" type="button" data-page-link="processing">⚙ Processing වෙත යන්න</button><button class="button secondary" type="button" data-action="reconcile-stock">✓ Physical stock reconcile</button><button class="button" type="button" data-action="stock">＋ තොගයක් එක් කරන්න</button></div></div>
           <div class="cards" id="stock-cards"></div>
           <section class="panel" style="margin-bottom:16px"><div class="panel-heading"><div><h3>මාසික කිලෝ මිලදී ගැනීම් හා ඉතිරි අමු තොගය</h3><p>මේ මාසයේ කිලෝවලින් ගත් ප්‍රමාණය සහ Processing වලට දමා නැති ඉතිරි kg තොගය</p></div></div><div id="raw-monthly-summary" class="table-wrap"></div></section>
+          <section class="panel" style="margin-bottom:16px"><div class="panel-heading"><div><h3>Supplier / කෙනා අනුව මිලදී ගැනීම්</h3><p>කෙනා, වර්ග, දිනය සහ kg අනුව සොයා බලන්න</p></div></div><div id="supplier-purchase-summary" class="table-wrap"></div></section>
           <section class="panel" style="margin-bottom:16px"><div class="panel-heading"><div><h3>දැනට ඇති තොග (Packet / Card)</h3><p>විකිණීමට තිබෙන packet ප්‍රමාණය සහ ඒකක පිරිවැය</p></div></div><div id="stock-table" class="table-wrap"></div></section>
           <section class="panel"><div class="panel-heading"><div><h3>මිලදී ගැනීම් ඉතිහාසය (kg / Batch)</h3><p>තෝරාගත් මාසයේ තොග මිලදී ගැනීම්</p></div></div><div id="purchases-table" class="table-wrap"></div></section>
         </section>
@@ -1358,8 +1359,27 @@
         }
         document.getElementById("raw-monthly-summary").innerHTML = table(["වර්ගය", "මේ මාසයේ ගත්ත (kg)", "මේ මාසයේ වියදම", "Processing නොකළ ඉතිරි (kg)", "මුළු කාලයේ ගත්ත (kg)"], rawSummaryRows, "මිලදී ගැනීම් සටහන් නැත.");
 
+        var supplierStats = Object.create(null);
+        selected(state.purchases).filter(function (p) { return p.mode === "bulk"; }).forEach(function (p) {
+          var supplier = String(p.supplierName || "").trim() || "කෙනා සඳහන් නැත";
+          if (!supplierStats[supplier]) supplierStats[supplier] = { supplier: supplier, kg: 0, cost: 0, batches: 0, products: Object.create(null) };
+          var stat = supplierStats[supplier];
+          stat.kg += Number(p.kilos) || 0;
+          stat.cost += Number(p.totalCost) || 0;
+          stat.batches++;
+          var productNameText = baseProductName(productName(p.productId));
+          stat.products[productNameText] = (stat.products[productNameText] || 0) + (Number(p.kilos) || 0);
+        });
+        var supplierRows = Object.keys(supplierStats).sort(function (a, b) { return supplierStats[b].cost - supplierStats[a].cost; }).map(function (key) {
+          var stat = supplierStats[key];
+          var productText = Object.keys(stat.products).map(function (name) { return esc(name) + " " + stat.products[name].toFixed(2) + " kg"; }).join(", ");
+          var avgCost = stat.kg > 0 ? stat.cost / stat.kg : 0;
+          return "<tr><td class=\"product-name\">" + esc(stat.supplier) + "</td><td>" + stat.batches + "</td><td>" + productText + "</td><td><strong>" + stat.kg.toFixed(2) + " kg</strong></td><td>" + money(avgCost) + " / kg</td><td><strong>" + money(stat.cost) + "</strong></td></tr>";
+        });
+        document.getElementById("supplier-purchase-summary").innerHTML = table(["කෙනා / Supplier", "මිලදී ගැනීම්", "වර්ග / kg", "මුළු kg", "Average kg මිල", "මුළු වියදම"], supplierRows, "මෙම මාසයේ Supplier තොරතුරු නැත.");
+
         var purchases = selected(state.purchases).filter(function (p) { return p.mode !== "processing" && p.mode !== "adjustment"; }).slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
-        document.getElementById("purchases-table").innerHTML = table(["දිනය", "වර්ගය", "ක්‍රමය", "ප්‍රමාණය (kg / batch)", "මුළු පිරිවැය"], purchases.map(function (p) {
+        document.getElementById("purchases-table").innerHTML = table(["දිනය", "වර්ගය", "මිලදී ගත් කෙනා / Supplier", "ක්‍රමය", "ප්‍රමාණය (kg / batch)", "කිලෝ මිල / Batch මුදල", "මුළු පිරිවැය"], purchases.map(function (p) {
           var product = state.products.find(function (item) { return item.id === p.productId; });
           var setSize = product ? product.setSize : 10;
           var isBulk = p.mode === "bulk";
@@ -1367,7 +1387,8 @@
           var source = isBulk ? "තොග මිලදී ගැනීම" : "ගෙදර නිෂ්පාදනය";
           var noteText = p.ingredients ? (' <span class="muted">· ' + esc(p.ingredients) + "</span>") : "";
           var qtyText = isBulk ? ("<strong>" + (Number(p.kilos) || 0).toFixed(2) + " kg</strong>") : formatCardCount(p.packs, setSize);
-          return "<tr><td>" + esc(p.date) + "</td><td class=\"product-name\">" + esc(displayName) + "</td><td><span class=\"badge\">" + source + "</span>" + noteText + "</td><td>" + qtyText + "</td><td><strong>" + money(p.totalCost) + "</strong></td></tr>";
+          var unitText = isBulk ? money((Number(p.kilos) || 0) > 0 ? (Number(p.totalCost) || 0) / (Number(p.kilos) || 1) : 0) + " / kg" : money(p.totalCost);
+          return "<tr><td>" + esc(p.date) + "</td><td class=\"product-name\">" + esc(displayName) + "</td><td>" + esc(p.supplierName || "—") + "</td><td><span class=\"badge\">" + source + "</span>" + noteText + "</td><td>" + qtyText + "</td><td>" + unitText + "</td><td><strong>" + money(p.totalCost) + "</strong></td></tr>";
         }), "මෙම මාසයේ තොග මිලදී ගැනීම් නැත.");
       }
       function formatCardCount(packs, setSize) {
@@ -2686,6 +2707,8 @@
             "</div>";
           if (modeValue === "bulk") {
             fields += field("අලුතින් මිලදී ගත් ප්‍රමාණය (kg)", "kilos", '<input required type="number" min="0" step="0.01" name="kilos" value="0">') +
+              field("මිලදී ගත් කෙනා / Supplier", "supplier", '<input maxlength="80" name="supplier" list="supplier-list" placeholder="නම / Supplier">') +
+              '<datalist id="supplier-list">' + Array.from(new Set(state.purchases.filter(function (p) { return p.supplierName; }).map(function (p) { return p.supplierName; }))).map(function (name) { return '<option value="' + esc(name) + '">'; }).join("") + "</datalist>" +
               field("කිලෝ 1ක මිල (Rs)", "costPerKg", '<input type="number" min="0" step="0.01" name="costPerKg" placeholder="මිල">') +
               field("දැන් සකස් කළ packet ගණන", "packs", '<input required type="number" min="0" step="1" name="packs" value="0">', true, '<span id="bulk-yield-preview">කිලෝ ගණන දැමූ විට සෑදිය හැකි packet සහ ලැබිය හැකි Gross Income පෙන්වයි.</span>');
           } else {
@@ -2794,7 +2817,9 @@
             var finishedCost = 0;
             var usedKg = 0;
             var usedCost = 0;
+            var supplierName = "";
             if (modeValue === "bulk") {
+              supplierName = form.elements.supplier.value.trim();
               kilos = Number(form.elements.kilos.value);
               var costPerKg = Number(form.elements.costPerKg.value || 0);
               var availableKg = product.rawStockKg + kilos;
@@ -2818,7 +2843,7 @@
             var oldStock = product.stock;
             if (packs > 0) product.unitCost = ((oldStock * product.unitCost) + finishedCost) / (oldStock + packs);
             product.stock += packs;
-            state.purchases.push({ id: id(), date: form.elements.date.value, productId: product.id, mode: modeValue, kilos: kilos, packs: packs, totalCost: totalCost, finishedCost: finishedCost, usedKg: usedKg, usedCost: usedCost, ingredients: modeValue === "homemade" ? form.elements.ingredients.value.trim() : "" });
+            state.purchases.push({ id: id(), date: form.elements.date.value, productId: product.id, mode: modeValue, supplierName: supplierName, kilos: kilos, packs: packs, totalCost: totalCost, finishedCost: finishedCost, usedKg: usedKg, usedCost: usedCost, ingredients: modeValue === "homemade" ? form.elements.ingredients.value.trim() : "" });
             saveState(); closeModal(); render(); notify(createdNew ? "අලුත් වර්ගය සාදා තොගයට එක් කළා." : "තොගය සාර්ථකව එක් කළා.");
           });
         }
