@@ -1229,10 +1229,19 @@
           var totalBal = g.items.reduce(function (n, s) { return n + (s.paymentMode === "credit" ? saleBalance(s, monthFilter) : 0); }, 0);
           var hasCredit = g.items.some(function (s) { return s.paymentMode === "credit"; });
           var payment = hasCredit ? (totalBal > 0 ? ("ණය · " + money(totalBal) + " ඉතිරි") : "ණය · ගෙවා අවසන්") : "මුදල්";
-          var itemsHtml = g.items.length === 1
-            ? ('<span class="product-name">' + esc(productName(g.items[0].productId)) + "</span>")
-            : ('<div style="white-space:normal;line-height:1.5">' + g.items.map(function (s) {
-                return '<span class="product-name">' + esc(productName(s.productId)) + '</span>: ' + s.quantity;
+          var mergedItems = [];
+          var mergedItemMap = Object.create(null);
+          g.items.forEach(function (s) {
+            if (!mergedItemMap[s.productId]) {
+              mergedItemMap[s.productId] = { productId: s.productId, quantity: 0 };
+              mergedItems.push(mergedItemMap[s.productId]);
+            }
+            mergedItemMap[s.productId].quantity += Number(s.quantity) || 0;
+          });
+          var itemsHtml = mergedItems.length === 1
+            ? ('<span class="product-name">' + esc(productName(mergedItems[0].productId)) + "</span>")
+            : ('<div style="white-space:normal;line-height:1.5">' + mergedItems.map(function (item) {
+                return '<span class="product-name">' + esc(productName(item.productId)) + '</span>: ' + item.quantity;
               }).join(" · ") + "</div>");
           var actions = g.items.length === 1
             ? ('<button class="button secondary small" type="button" data-edit-sale="' + esc(g.items[0].id) + '">සකසන්න</button> <button class="button secondary small" type="button" style="color:var(--red)" data-delete-sale="' + esc(g.items[0].id) + '">මකන්න</button>')
@@ -1242,11 +1251,34 @@
         var summary = selected(state.monthlySummaries)[0];
         if (summary) saleRows.push("<tr><td>" + esc(summary.date.slice(0, 7)) + "</td><td>මාසික එකතුව</td><td>පොතේ සාරාංශය</td><td>—</td><td><span class=\"badge\">ලැබී ඇත</span></td><td><strong>" + money(summary.income) + "</strong></td><td>විස්තර නොමැත</td><td>—</td></tr>");
         document.getElementById("sales-table").innerHTML = table(["දිනය", "කඩ", "වර්ගය", "packet", "ගෙවීම", "කඩවලට දුන් විකුණුම", "ඇස්ත. ලාභය", ""], saleRows, "මෙම මාසයේ විකුණුම් සටහන් නැත.");
-        var outstanding = state.sales.filter(function (sale) { return sale.paymentMode === "credit" && saleBalance(sale, monthFilter) > 0; }).sort(function (a, b) { return a.date.localeCompare(b.date); });
-        document.getElementById("credit-table").innerHTML = table(["දිනය", "කඩ", "වර්ගය", "මුළු ණය", "ලැබී ඇති", "ඉතිරි ණය", ""], outstanding.map(function (sale) {
-          var balance = saleBalance(sale, monthFilter);
-          var received = sale.total - balance;
-          return "<tr><td>" + esc(sale.date) + "</td><td class=\"product-name\">" + esc(sale.shop || "නම සඳහන් නැහැ") + "</td><td>" + esc(productName(sale.productId)) + "</td><td>" + money(sale.total) + "</td><td>" + money(received) + "</td><td class=\"stock-low\">" + money(balance) + '</td><td><button class="button secondary small" data-action="collection" data-sale-id="' + esc(sale.id) + '">මුදල් අය කරන්න</button></td></tr>';
+        var outstandingMap = Object.create(null);
+        var outstandingGroups = [];
+        state.sales.filter(function (sale) { return sale.paymentMode === "credit" && saleBalance(sale, monthFilter) > 0; }).sort(function (a, b) { return a.date.localeCompare(b.date); }).forEach(function (sale) {
+          var key = sale.date + "::" + String(sale.shop || "").trim();
+          if (!outstandingMap[key]) {
+            outstandingMap[key] = { date: sale.date, shop: String(sale.shop || "").trim(), items: [] };
+            outstandingGroups.push(outstandingMap[key]);
+          }
+          outstandingMap[key].items.push(sale);
+        });
+        document.getElementById("credit-table").innerHTML = table(["දිනය", "කඩ", "වර්ගය", "මුළු ණය", "ලැබී ඇති", "ඉතිරි ණය", ""], outstandingGroups.map(function (group) {
+          var total = group.items.reduce(function (sum, sale) { return sum + sale.total; }, 0);
+          var balance = group.items.reduce(function (sum, sale) { return sum + saleBalance(sale, monthFilter); }, 0);
+          var received = total - balance;
+          var creditItems = [];
+          var creditItemMap = Object.create(null);
+          group.items.forEach(function (sale) {
+            if (!creditItemMap[sale.productId]) {
+              creditItemMap[sale.productId] = { productId: sale.productId, quantity: 0 };
+              creditItems.push(creditItemMap[sale.productId]);
+            }
+            creditItemMap[sale.productId].quantity += Number(sale.quantity) || 0;
+          });
+          var breakdown = creditItems.map(function (item) {
+            return '<span class="product-name">' + esc(productName(item.productId)) + "</span>: " + item.quantity;
+          }).join(" · ");
+          var firstSale = group.items[0];
+          return "<tr><td>" + esc(group.date) + "</td><td class=\"product-name\">" + esc(group.shop || "නම සඳහන් නැහැ") + "</td><td>" + breakdown + "</td><td>" + money(total) + "</td><td>" + money(received) + "</td><td class=\"stock-low\">" + money(balance) + '</td><td><button class="button secondary small" data-action="collection" data-sale-id="' + esc(firstSale.id) + '">මුදල් අය කරන්න</button></td></tr>';
         }), "මේ මාසය සඳහා ලැබිය යුතු ණය නැත.");
         var collections = selected(state.collections).slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
         document.getElementById("collections-table").innerHTML = table(["ලැබුණු දිනය", "කඩ", "විකුණුම් දිනය", "අය කළ මුදල", "සටහන"], collections.map(function (collection) {
@@ -1472,7 +1504,35 @@
       }
       function renderRecent() {
         var entries = [];
-        selected(state.sales).forEach(function (s) { entries.push({ date: s.date, name: s.shop || productName(s.productId), detail: s.quantity + " packet · " + (s.paymentMode === "credit" ? "ණය විකුණුම" : "මුදල්"), amount: s.total, type: "විකුණුම" }); });
+        var saleGroups = Object.create(null);
+        var recentSaleKeys = [];
+        selected(state.sales).forEach(function (s) {
+          var key = s.date + "::" + String(s.shop || "").trim();
+          if (!saleGroups[key]) {
+            saleGroups[key] = { date: s.date, shop: String(s.shop || "").trim(), items: [], amount: 0, packets: 0, credit: false };
+            recentSaleKeys.push(key);
+          }
+          saleGroups[key].items.push(s);
+          saleGroups[key].amount += Number(s.total) || 0;
+          saleGroups[key].packets += Number(s.quantity) || 0;
+          if (s.paymentMode === "credit") saleGroups[key].credit = true;
+        });
+        recentSaleKeys.forEach(function (key) {
+          var group = saleGroups[key];
+          var recentItems = [];
+          var recentItemMap = Object.create(null);
+          group.items.forEach(function (s) {
+            if (!recentItemMap[s.productId]) {
+              recentItemMap[s.productId] = { productId: s.productId, quantity: 0 };
+              recentItems.push(recentItemMap[s.productId]);
+            }
+            recentItemMap[s.productId].quantity += Number(s.quantity) || 0;
+          });
+          var breakdown = recentItems.map(function (item) {
+            return productName(item.productId) + " " + item.quantity;
+          }).join(", ");
+          entries.push({ date: group.date, name: group.shop || "නම සඳහන් නැහැ", detail: breakdown + " · " + (group.credit ? "ණය / මුදල් මිශ්‍ර" : "මුදල්"), amount: group.amount, type: "විකුණුම" });
+        });
         selected(state.monthlySummaries).forEach(function (summary) {
           entries.push({ date: summary.date, name: "මාසික විකුණුම් එකතුව", detail: "පොතේ සාරාංශය · මුදල් ලැබී ඇත", amount: summary.income, type: "විකුණුම" });
           entries.push({ date: summary.date, name: "මාසික වියදම් එකතුව", detail: "පොතේ සාරාංශය", amount: summary.spending, type: "වියදම" });
@@ -2050,7 +2110,13 @@
               return showError("සියලුම වර්ග සහ ප්‍රමාණ නිවැරදිව ඇතුළත් කරන්න.");
             }
             demandByProduct[pid] = (demandByProduct[pid] || 0) + packs;
-            items.push({ product: product, packs: packs, total: packs * product.price });
+            var existingItem = items.find(function (item) { return item.product.id === pid; });
+            if (existingItem) {
+              existingItem.packs += packs;
+              existingItem.total += packs * product.price;
+            } else {
+              items.push({ product: product, packs: packs, total: packs * product.price });
+            }
           }
 
           var returnItems = [];
