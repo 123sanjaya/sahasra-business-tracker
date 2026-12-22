@@ -644,7 +644,7 @@
       normalizeProducts();
       var currentPage = "overview";
       var currentMonth = monthKey(new Date());
-      var ledgerEntries = state.sales.concat(state.expenses, state.purchases, state.collections, state.monthlySummaries);
+      var ledgerEntries = state.sales.concat(state.returns, state.expenses, state.purchases, state.collections, state.monthlySummaries);
       var latestLedgerMonth = ledgerEntries.reduce(function (latest, entry) {
         var month = entry.date ? String(entry.date).slice(0, 7) : "";
         return month > latest ? month : latest;
@@ -676,6 +676,7 @@
           return {
             products: Array.isArray(saved.products) ? saved.products : [],
             sales: Array.isArray(saved.sales) ? saved.sales : [],
+            returns: Array.isArray(saved.returns) ? saved.returns : [],
             purchases: Array.isArray(saved.purchases) ? saved.purchases : [],
             expenses: Array.isArray(saved.expenses) ? saved.expenses : [],
             collections: Array.isArray(saved.collections) ? saved.collections : [],
@@ -686,7 +687,7 @@
         } catch (error) {
           console.error("Could not load saved Sahasra business data.", error);
           notify("පෙර සුරැකි දත්ත කියවීමට නොහැකි විය. අලුත් හිස් ගිණුමක් විවෘත කළා.");
-          return { products: [], sales: [], purchases: [], expenses: [], collections: [], monthlySummaries: [], openingCapital: 0, loanBalance: 12000 };
+          return { products: [], sales: [], returns: [], purchases: [], expenses: [], collections: [], monthlySummaries: [], openingCapital: 0, loanBalance: 12000 };
         }
       }
       function saveState() {
@@ -739,7 +740,7 @@
         return payload;
       }
       function resetMonthFromState() {
-        var entries = state.sales.concat(state.expenses, state.purchases, state.collections, state.monthlySummaries);
+        var entries = state.sales.concat(state.returns || [], state.expenses, state.purchases, state.collections, state.monthlySummaries);
         var latest = entries.reduce(function (current, entry) {
           var month = entry.date ? String(entry.date).slice(0, 7) : "";
           return month > current ? month : current;
@@ -750,6 +751,7 @@
       async function loadCloudState() {
         var response = await apiRequest("/api/state");
         state = response.state;
+        if (!Array.isArray(state.returns)) state.returns = [];
         cloudVersion = response.version;
         normalizeProducts();
         cloudReady = true;
@@ -766,6 +768,7 @@
           var response = await apiRequest("/api/state");
           if (response && response.version !== cloudVersion) {
             state = response.state;
+            if (!Array.isArray(state.returns)) state.returns = [];
             cloudVersion = response.version;
             normalizeProducts();
             resetMonthFromState();
@@ -910,11 +913,15 @@
         var openingInventory = inventorySnapshot(previousMonth(monthFilter)).totalValue;
         var closingStock = inventorySnapshot(monthFilter);
         var purchaseCash = sum(purchases, "totalCost");
-        var cogs = monthlySummary ? null : Math.max(0, openingInventory + purchaseCash - closingStock.totalValue);
         var overhead = sum(expenses, "amount") + sum(summaries, "spending");
+        var processingFee = expenses.filter(function (expense) {
+          return String(expense.note || "").indexOf("Processing:") === 0;
+        }).reduce(function (total, expense) { return total + (Number(expense.amount) || 0); }, 0);
+        var cogs = monthlySummary ? null : openingInventory + purchaseCash + processingFee - closingStock.totalValue;
+        var otherExpenses = overhead - processingFee;
         var receivable = receivableAtMonth(monthFilter);
-        var profit = monthlySummary ? null : revenue - cogs - overhead;
-        return { sales: sales, expenses: expenses, purchases: purchases, revenue: revenue, cogs: cogs, overhead: overhead, profit: profit, purchaseCash: purchaseCash, openingInventory: openingInventory, closingStock: closingStock, collected: collectedInMonth(monthFilter) + sum(summaries, "cashReceived"), receivable: receivable, monthlySummary: monthlySummary };
+        var profit = monthlySummary ? null : revenue - cogs - otherExpenses;
+        return { sales: sales, expenses: expenses, purchases: purchases, revenue: revenue, cogs: cogs, overhead: overhead, otherExpenses: otherExpenses, processingFee: processingFee, profit: profit, purchaseCash: purchaseCash, openingInventory: openingInventory, closingStock: closingStock, collected: collectedInMonth(monthFilter) + sum(summaries, "cashReceived"), receivable: receivable, monthlySummary: monthlySummary };
       }
       function previousMonth(key) {
         var parts = key.split("-");
@@ -926,18 +933,70 @@
         state.products.forEach(function (product) {
           balances[product.id] = { packs: 0, finishedValue: 0, rawKg: 0, rawValue: 0 };
         });
-        var events = state.purchases.concat(state.sales).filter(function (item) {
+        var events = state.purchases.map(function (item) {
+          return Object.assign({ inventoryEvent: "purchase" }, item);
+        }).concat(state.sales.map(function (item) {
+          return Object.assign({ inventoryEvent: "sale" }, item);
+        })).concat((state.returns || []).map(function (item) {
+          return Object.assign({ inventoryEvent: "return" }, item);
+        })).filter(function (item) {
           return item.date && String(item.date).slice(0, 7) <= throughMonth;
         });
         events.sort(function (a, b) {
-          return a.date.localeCompare(b.date) || String(a.id).localeCompare(String(b.id));
+          function eventOrder(item) {
+            if (item.inventoryEvent === "sale") return 2;
+            if (item.inventoryEvent === "return") return 3;
+            if (item.mode === "adjustment") return 4;
+            return item.mode === "processing" ? 1 : 0;
+          }
+          return a.date.localeCompare(b.date) || eventOrder(a) - eventOrder(b) || String(a.id).localeCompare(String(b.id));
         });
         events.forEach(function (item) {
           var balance = balances[item.productId];
           if (!balance) return;
-          if (Object.prototype.hasOwnProperty.call(item, "quantity")) {
+          if (item.inventoryEvent === "sale") {
             balance.packs -= Number(item.quantity) || 0;
             balance.finishedValue -= Number(item.cost) || 0;
+            return;
+          }
+          if (item.inventoryEvent === "return") {
+            if (item.restock) {
+              balance.packs += Number(item.quantity) || 0;
+              var returnUnitCost = Number(item.unitCost);
+              if (!Number.isFinite(returnUnitCost)) {
+                var returnProduct = state.products.find(function (product) { return product.id === item.productId; });
+                returnUnitCost = returnProduct ? Number(returnProduct.unitCost) || 0 : 0;
+              }
+              balance.finishedValue += (Number(item.quantity) || 0) * returnUnitCost;
+            }
+            return;
+          }
+          if (item.mode === "adjustment") {
+            balance.packs += Number(item.packDelta) || 0;
+            balance.finishedValue += Number(item.finishedValueDelta) || 0;
+            balance.rawKg += Number(item.rawKgDelta) || 0;
+            balance.rawValue += Number(item.rawValueDelta) || 0;
+            return;
+          }
+          if (item.mode === "processing") {
+            var rawSourceId = item.rawSourceId || item.productId;
+            if ((Number(item.usedKg) || 0) > 0) {
+              var outputProduct = state.products.find(function (product) { return product.id === item.productId; });
+              var rawBalance = balances[rawSourceId];
+              var matchingRawSource = !rawBalance || rawBalance.rawKg + 0.0001 < Number(item.usedKg) || rawBalance.rawValue + 0.01 < Number(item.usedCost)
+                ? state.products.find(function (product) {
+                return product.id !== item.productId && baseProductName(product.name) === baseProductName(outputProduct && outputProduct.name);
+                })
+                : null;
+              if (matchingRawSource) rawSourceId = matchingRawSource.id;
+            }
+            var rawBalance = balances[rawSourceId];
+            if (rawBalance && (Number(item.usedKg) || 0) > 0) {
+              rawBalance.rawKg -= Number(item.usedKg) || 0;
+              rawBalance.rawValue -= Number(item.usedCost) || 0;
+            }
+            balance.packs += Number(item.packs) || 0;
+            balance.finishedValue += Number(item.finishedCost) || 0;
             return;
           }
           if (item.mode === "bulk" && typeof item.usedKg === "number") {
@@ -1010,10 +1069,14 @@
           card("අතේ ඇති මුදල් (Cash in Hand)", money(cashInHand), "💵", "මුළු ලැබුණු මුදල් − මිලදී ගැනීම් − වියදම්", cashInHand < 0 ? "profit-negative" : "profit-positive") +
           card("මුළු විකුණුම් (Sales)", money(data.revenue), "↗", data.sales.length + " විකුණුම් · විස්තර බලන්න →", "", "sales") +
           card("මෙම මාසයේ ලැබුණු මුදල්", money(data.collected), "Rs", "cash sales + ණය අයකිරීම් →", "profit-positive", "sales") +
-          card("ලැබිය යුතු ණය මුදල්", money(data.receivable), "◷", "කඩවලින් ලැබීමට ඇති ඉතිරි මුදල් →", data.receivable > 0 ? "profit-negative" : "", "credits") +
+          card("අපට ලැබිය යුතු ණය", money(data.receivable), "◷", "කඩවලින් ලැබීමට ඇති ඉතිරි මුදල් →", data.receivable > 0 ? "profit-negative" : "", "credits") +
+          card("අපි ගෙවිය යුතු ණය", money(state.loanBalance), "−", "පිටින් ගත් ණය ශේෂය") +
           card("ඉතිරි තොගයේ වටිනාකම (ගත් මිලට)", money(currentStockCostValue), "▤", state.products.reduce(function (n, p) { return n + p.stock; }, 0) + " packet + " + state.products.reduce(function (n, p) { return n + (Number(p.rawStockKg) || 0); }, 0).toFixed(2) + " kg →", "", "stock") +
-          card("Processing කළ ප්‍රමාණය", monthProcPacks.toLocaleString("en-LK") + " packet", "⚙", monthProcKg.toFixed(2) + " kg · " + monthProcs.length + " සටහන් →", "", "processing") +
-          card("වෙනත් වියදම්", money(data.overhead), "↘", "ලේබල්, ප්‍රින්ට්, ඉන්ධන, පොලිතින් (" + data.expenses.length + ") →", "", "expenses") +
+          card("Processing කළ ප්‍රමාණය", monthProcPacks.toLocaleString("en-LK") + " packet", "⚙", monthProcs.reduce(function (n, p) {
+            var product = state.products.find(function (item) { return item.id === p.productId; });
+            return n + ((Number(p.packs) || 0) / (product ? product.setSize : 10));
+          }, 0).toLocaleString("en-LK", { maximumFractionDigits: 2 }) + " Card · " + monthProcKg.toFixed(2) + " kg · " + monthProcs.length + " සටහන් →", "", "processing") +
+          card("වෙනත් වියදම්", money(data.otherExpenses), "↘", "Processing කුලිය stock පිරිවැයට ඇතුළත් · " + data.expenses.length + " සටහන් →", "", "expenses") +
           card("ශුද්ධ ලාභය (Net Profit)", data.profit === null ? "—" : money(data.profit), "◈", data.monthlySummary ? "සාරාංශ මාසය" : "විකුණුම් − විකුණූ තොග පිරිවැය − වියදම්", data.profit !== null && data.profit < 0 ? "profit-negative" : "profit-positive");
         document.getElementById("product-count").textContent = state.products.length + " වර්ග";
         document.getElementById("low-stock-count").textContent = state.products.filter(function (p) { return p.stock <= 10; }).length + " වර්ග";
@@ -1037,7 +1100,7 @@
         var totalUnprocessedKg = state.products.reduce(function (n, p) { return n + (Number(p.rawStockKg) || 0); }, 0);
         var totalUnprocessedVal = state.products.reduce(function (n, p) { return n + (Number(p.rawStockValue) || 0); }, 0);
         document.getElementById("stock-cards").innerHTML =
-          card("තොග මිලදී ගැනීම්", money(data.purchaseCash), "▤", monthBulkKg.toFixed(2) + " kg · " + data.purchases.filter(function (p) { return p.mode !== "processing"; }).length + " මිලදී ගැනීම්") +
+          card("තොග මිලදී ගැනීම්", money(data.purchaseCash), "▤", monthBulkKg.toFixed(2) + " kg · " + data.purchases.filter(function (p) { return p.mode !== "processing" && p.mode !== "adjustment"; }).length + " මිලදී ගැනීම්") +
           card("Processing නොකළ ඉතිරි තොග", totalUnprocessedKg.toFixed(2) + " kg", "⚖", "වටිනාකම: " + money(totalUnprocessedVal) + " →", "", "processing") +
           card("දැනට ඉතිරි Packet වටිනාකම", money(currentStockSaleValue), "◈", state.products.reduce(function (n, p) { return n + p.stock; }, 0).toLocaleString("en-LK") + " packet කඩ මිලට") +
           card("අඩු තොග", state.products.filter(function (p) { return p.stock <= 10; }).length + " වර්ග", "!", "packet 10 හෝ ඊට අඩු");
@@ -1059,7 +1122,9 @@
         var allSales = sum(state.sales, "total") + sum(state.monthlySummaries, "income");
         var allSalesCosts = sum(state.sales, "cost");
         var allPurchases = sum(state.purchases, "totalCost");
-        var allExpenses = sum(state.expenses, "amount") + sum(state.monthlySummaries, "spending");
+        var allExpenses = sum(state.expenses, "amount") + sum(state.monthlySummaries, "spending") - state.expenses.filter(function (expense) {
+          return String(expense.note || "").indexOf("Processing:") === 0;
+        }).reduce(function (total, expense) { return total + (Number(expense.amount) || 0); }, 0);
         var cashBalance = state.openingCapital + totalCollected() + sum(state.monthlySummaries, "cashReceived") - allPurchases - allExpenses;
         var hasUnitemizedSummary = state.monthlySummaries.length > 0;
         var realizedProfit = hasUnitemizedSummary ? null : allSales - allSalesCosts - allExpenses;
@@ -1106,18 +1171,18 @@
         }
         var rows = [
           ["පසුගිය මාසයෙන් ආ තොග වටිනාකම", data.openingInventory, ""],
-          ["මෙම මාසයේ තොග මිලදී ගැනීම් / නිෂ්පාදන", data.purchaseCash, "+"],
+          ["මෙම මාසයේ තොග මිලදී ගැනීම් + Processing කුලිය", data.purchaseCash + data.processingFee, "+"],
           ["මාසය අවසානයේ ඉතිරි තොග වටිනාකම", data.closingStock.totalValue, "−"],
           ["විකුණූ භාණ්ඩ පිරිවැය", data.cogs, "="],
           ["විකුණුම් ආදායම", data.revenue, ""],
-          ["වෙනත් වියදම්", data.overhead, "−"],
+          ["වෙනත් වියදම්", data.otherExpenses, "−"],
           ["ඇස්තමේන්තුගත ශුද්ධ ලාභය", data.profit, "="]
         ];
         document.getElementById("inventory-reconciliation").innerHTML = "<table><tbody>" + rows.map(function (row, index) {
           var emphasis = index === 3 || index === 6 ? ' style="font-weight:700;background:#f7faf6"' : "";
           var color = index === 6 && data.profit < 0 ? "profit-negative" : "";
           return "<tr" + emphasis + "><td>" + row[0] + "</td><td class=\"muted\">" + row[2] + "</td><td class=\"" + color + "\" style=\"text-align:right\">" + money(row[1]) + "</td></tr>";
-        }).join("") + "</tbody></table><p class=\"hint\">මාසය අවසානයේ packet " + data.closingStock.packs.toLocaleString("en-LK") + "ක් සහ අමුද්‍රව්‍ය " + data.closingStock.rawKg.toFixed(2) + " kg ඉතිරිව ඇත. මේවායේ වටිනාකම ලාභයෙන් අඩු නොකර ඊළඟ මාසයට ගෙන යයි.</p>";
+        }).join("") + "</tbody></table><p class=\"hint\">Processing කුලිය තොග පිරිවැයට ඇතුළත් බැවින් වෙනත් වියදම්වලින් නැවත අඩු නොකරයි. මාසය අවසානයේ packet " + data.closingStock.packs.toLocaleString("en-LK") + "ක් සහ අමුද්‍රව්‍ය " + data.closingStock.rawKg.toFixed(2) + " kg ඉතිරිව ඇත. මේවායේ වටිනාකම ලාභයෙන් අඩු නොකර ඊළඟ මාසයට ගෙන යයි.</p>";
       }
       function renderChart() {
         var months = [];
@@ -1293,7 +1358,7 @@
         }
         document.getElementById("raw-monthly-summary").innerHTML = table(["වර්ගය", "මේ මාසයේ ගත්ත (kg)", "මේ මාසයේ වියදම", "Processing නොකළ ඉතිරි (kg)", "මුළු කාලයේ ගත්ත (kg)"], rawSummaryRows, "මිලදී ගැනීම් සටහන් නැත.");
 
-        var purchases = selected(state.purchases).filter(function (p) { return p.mode !== "processing"; }).slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
+        var purchases = selected(state.purchases).filter(function (p) { return p.mode !== "processing" && p.mode !== "adjustment"; }).slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
         document.getElementById("purchases-table").innerHTML = table(["දිනය", "වර්ගය", "ක්‍රමය", "ප්‍රමාණය (kg / batch)", "මුළු පිරිවැය"], purchases.map(function (p) {
           var product = state.products.find(function (item) { return item.id === p.productId; });
           var setSize = product ? product.setSize : 10;
@@ -1396,7 +1461,13 @@
           entries.push({ date: c.date, name: (sale && sale.shop) || "ණය අයකිරීම", detail: "ණය මුදල් අයකිරීම", amount: c.amount, type: "ණය අයකිරීම" });
         });
         selected(state.expenses).forEach(function (e) { entries.push({ date: e.date, name: e.category, detail: e.note || "වියදම", amount: e.amount, type: "වියදම" }); });
-        selected(state.purchases).forEach(function (p) { entries.push({ date: p.date, name: productName(p.productId), detail: p.packs + " packet තොගයට", amount: p.totalCost, type: "මිලදී ගැනීම" }); });
+        selected(state.purchases).forEach(function (p) {
+          if (p.mode === "adjustment") {
+            entries.push({ date: p.date, name: productName(p.productId), detail: "තොග ප්‍රමාණය / පිරිවැය සංශෝධනය", amount: Number(p.finishedValueDelta) + Number(p.rawValueDelta), type: "තොග සංශෝධනය" });
+          } else {
+            entries.push({ date: p.date, name: productName(p.productId), detail: p.packs + " packet තොගයට", amount: p.totalCost, type: "මිලදී ගැනීම" });
+          }
+        });
         entries.sort(function (a, b) { return b.date.localeCompare(a.date); });
         document.getElementById("recent-transactions").innerHTML = table(["දිනය", "විස්තරය", "වර්ගය", "මුදල"], entries.slice(0, 6).map(function (e) {
           return "<tr><td>" + esc(e.date) + "</td><td class=\"product-name\">" + esc(e.name) + "</td><td><span class=\"badge " + (e.type === "වියදම" ? "orange" : "") + "\">" + e.type + "</span> <span class=\"muted\">" + esc(e.detail) + "</span></td><td><strong>" + money(e.amount) + "</strong></td></tr>";
@@ -1471,6 +1542,7 @@
           }
           if (!window.confirm("Backup ගොනුවෙන් දැනට ඇති ගිණුම් දත්ත ප්‍රතිස්ථාපනය කරන්නද?")) return;
           state = backup.state;
+          if (!Array.isArray(state.returns)) state.returns = [];
           importStarted = true;
           normalizeProducts();
           if (isCloudMode) {
@@ -2005,6 +2077,7 @@
               productId: ri.product.id,
               quantity: ri.packs,
               unitPrice: ri.product.price,
+              unitCost: ri.product.unitCost,
               total: ri.total,
               restock: ri.restock
             });
@@ -2282,6 +2355,10 @@
       function openEditStockForm(productId) {
         var product = state.products.find(function (p) { return p.id === productId; });
         if (!product) return;
+        var previousStock = Number(product.stock) || 0;
+        var previousUnitCost = Number(product.unitCost) || 0;
+        var previousRawKg = Number(product.rawStockKg) || 0;
+        var previousRawValue = Number(product.rawStockValue) || 0;
         var currentCards = (Number(product.stock) || 0) / (product.setSize || 10);
         var defaultUnitMode = Number.isInteger(currentCards) ? "card" : "packet";
         var defaultQty = defaultUnitMode === "card" ? currentCards : (Number(product.stock) || 0);
@@ -2337,6 +2414,26 @@
           product.stock = packs;
           product.rawStockKg = rawKg;
           product.unitCost = unitCost;
+          var packDelta = packs - previousStock;
+          var finishedValueDelta = packs * unitCost - previousStock * previousUnitCost;
+          var rawKgDelta = rawKg - previousRawKg;
+          var rawValueDelta = product.rawStockValue - previousRawValue;
+          if (packDelta !== 0 || Math.abs(finishedValueDelta) > 0.005 || Math.abs(rawKgDelta) > 0.0001 || Math.abs(rawValueDelta) > 0.005) {
+            state.purchases.push({
+              id: id(),
+              date: today(),
+              productId: product.id,
+              mode: "adjustment",
+              packs: 0,
+              totalCost: 0,
+              finishedCost: 0,
+              packDelta: packDelta,
+              finishedValueDelta: finishedValueDelta,
+              rawKgDelta: rawKgDelta,
+              rawValueDelta: rawValueDelta,
+              ingredients: "Stock adjustment"
+            });
+          }
           saveState(); closeModal(); render(); notify("තොගය සාර්ථකව යාවත්කාලීන කළා.");
         });
       }
@@ -2452,6 +2549,7 @@
             date: form.elements.date.value,
             productId: product.id,
             mode: "processing",
+            rawSourceId: rawSourceId === "__DIRECT__" ? null : rawSourceId,
             kilos: 0,
             packs: packs,
             totalCost: 0,
@@ -2720,7 +2818,7 @@
           state.shops = [];
           state.products.forEach(function (p) {
             var totalIn = state.purchases.reduce(function (s, pur) {
-              return pur.productId === p.id ? s + (Number(pur.packs) || 0) : s;
+              return pur.productId === p.id ? s + (Number(pur.packs) || 0) + (Number(pur.packDelta) || 0) : s;
             }, 0);
             p.stock = totalIn;
           });

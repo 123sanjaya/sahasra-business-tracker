@@ -125,6 +125,7 @@ function defaultBusinessState() {
   return {
     products: [],
     sales: [],
+    returns: [],
     purchases: [],
     expenses: [],
     collections: [],
