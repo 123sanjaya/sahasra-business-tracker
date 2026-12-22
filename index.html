@@ -1273,6 +1273,9 @@
           return "<tr><td class=\"product-name\">" + esc(p.name) + "</td><td><span class=\"badge\">" + source + "</span></td><td>" + p.packGrams + " g</td><td class=\"" + (p.stock <= 10 ? "stock-low" : "") + "\">" + formatCardCount(p.stock, p.setSize) + "</td><td>" + p.rawStockKg.toFixed(2) + " kg</td><td>" + money(p.rawStockValue) + "</td><td>" + money(p.unitCost) + '</td><td><button class="button secondary small" type="button" data-edit-stock="' + esc(p.id) + '">සකසන්න</button></td></tr>';
         }), "තොග වර්ග නැත. පළමුව වර්ගයක් එක් කරන්න.");
       }
+      function baseProductName(name) {
+        return String(name || "").replace(/\s*\(\s*(100|50)\s*\/?=?\s*\)\s*$/i, "").trim();
+      }
       function renderProcessing() {
         var rawProducts = state.products.filter(function (p) { return (Number(p.rawStockKg) || 0) > 0; });
         var totalRawKg = rawProducts.reduce(function (s, p) { return s + (Number(p.rawStockKg) || 0); }, 0);
@@ -1286,7 +1289,7 @@
           card("සැකසුම් කුලිය", money(monthProcFee), "Rs", "තෝරාගත් මාසයේ");
 
         document.getElementById("raw-stock-table").innerHTML = table(["අමු තොග වර්ගය", "ඉතිරි කිලෝ (kg)", "වටිනාකම", ""], rawProducts.map(function (p) {
-          return "<tr><td class=\"product-name\">" + esc(p.name) + "</td><td><strong>" + p.rawStockKg.toFixed(2) + " kg</strong></td><td>" + money(p.rawStockValue) + '</td><td><button class="button secondary small" type="button" data-action="processing" data-raw-id="' + esc(p.id) + '">⚙ Card සකසන්න</button></td></tr>';
+          return "<tr><td class=\"product-name\">" + esc(baseProductName(p.name)) + "</td><td><strong>" + p.rawStockKg.toFixed(2) + " kg</strong></td><td>" + money(p.rawStockValue) + '</td><td><button class="button secondary small" type="button" data-action="processing" data-raw-id="' + esc(p.id) + '">⚙ Card සකසන්න</button></td></tr>';
         }), "දැනට සැකසීමට අමු kg තොග නැත. තොග මිලදී ගැනීමේදී packet ගණන 0 ලෙස තැබුවහොත් එය මෙහි පෙන්වයි.");
 
         var procRows = monthProcs.slice().sort(function (a, b) { return b.date.localeCompare(a.date); }).map(function (p) {
@@ -2191,7 +2194,7 @@
         var rawSources = state.products.filter(function (p) { return (Number(p.rawStockKg) || 0) > 0; });
         var rawSourceOptions = '<option value="__DIRECT__">අමු kg වලින් අඩු නොකරන්න (කෙලින්ම Card / Packet එක් කරන්න)</option>' +
           rawSources.map(function (p) {
-            return '<option value="' + esc(p.id) + '">' + esc(p.name) + " — ඉතිරි " + p.rawStockKg.toFixed(2) + " kg</option>";
+            return '<option value="' + esc(p.id) + '">' + esc(baseProductName(p.name)) + " — ඉතිරි " + p.rawStockKg.toFixed(2) + " kg</option>";
           }).join("");
         var body = formShell(
           field("දිනය", "date", '<input type="date" name="date" value="' + today() + '" required>') +
@@ -2212,9 +2215,11 @@
 
         function autoSelectRawSource() {
           if (preselectedRawId) return;
-          var pid = form.elements.productId.value;
-          var hasRaw = rawSources.some(function (p) { return p.id === pid; });
-          form.elements.rawSourceId.value = hasRaw ? pid : "__DIRECT__";
+          var targetProd = state.products.find(function (p) { return p.id === form.elements.productId.value; });
+          var targetBase = targetProd ? baseProductName(targetProd.name) : "";
+          var match = rawSources.find(function (p) { return p.id === form.elements.productId.value; }) ||
+            rawSources.find(function (p) { return baseProductName(p.name) === targetBase; });
+          form.elements.rawSourceId.value = match ? match.id : "__DIRECT__";
         }
         function getPacks() {
           var product = state.products.find(function (p) { return p.id === form.elements.productId.value; });
@@ -2243,7 +2248,18 @@
         form.elements.productId.addEventListener("change", function () { autoSelectRawSource(); updatePreview(); });
         form.elements.unitMode.addEventListener("change", updatePreview);
         form.elements.quantity.addEventListener("input", updatePreview);
-        form.elements.rawSourceId.addEventListener("change", updatePreview);
+        form.elements.rawSourceId.addEventListener("change", function () {
+          var rawObj = rawSources.find(function (p) { return p.id === this.value; }, this);
+          if (rawObj) {
+            var rawBase = baseProductName(rawObj.name);
+            var curProd = state.products.find(function (p) { return p.id === form.elements.productId.value; });
+            if (!curProd || baseProductName(curProd.name) !== rawBase) {
+              var firstMatch = state.products.find(function (p) { return baseProductName(p.name) === rawBase; });
+              if (firstMatch) form.elements.productId.value = firstMatch.id;
+            }
+          }
+          updatePreview();
+        });
 
         form.addEventListener("submit", function (event) {
           event.preventDefault();
@@ -2313,7 +2329,19 @@
           var modeValue = mode.value;
           var sourceOptions = state.products.filter(function (p) { return modeValue === "homemade" ? p.source === "homemade" : p.source === "bulk"; });
           if (!sourceOptions.length) sourceOptions = state.products;
-          var prodOpts = sourceOptions.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + " (" + p.packGrams + "g)</option>"; }).join("") +
+          var bulkChoices = [];
+          if (modeValue === "bulk") {
+            var seenBase = Object.create(null);
+            sourceOptions.forEach(function (p) {
+              var bName = baseProductName(p.name);
+              if (seenBase[bName]) return;
+              seenBase[bName] = true;
+              bulkChoices.push({ id: p.id, label: bName });
+            });
+          } else {
+            bulkChoices = sourceOptions.map(function (p) { return { id: p.id, label: p.name + " (" + p.packGrams + "g)" }; });
+          }
+          var prodOpts = bulkChoices.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.label) + "</option>"; }).join("") +
             '<option value="__NEW_PROD__">＋ අලුත් වර්ගයක් එක් කරන්න</option>';
           var fields = '<form id="entry-form"><div class="form-grid">' +
             field("දිනය", "date", '<input type="date" name="date" value="' + today() + '" required>') +
