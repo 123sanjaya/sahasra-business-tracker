@@ -307,6 +307,46 @@
       font-size: 10px;
     }
 
+    .cards.cards-3 {
+      grid-template-columns: repeat(3, minmax(0, 1fr));
+    }
+
+    .card.big {
+      padding: 20px 22px;
+      min-height: 142px;
+    }
+
+    .card.big .card-value {
+      margin-top: 16px;
+      font-size: clamp(24px, 2.6vw, 34px);
+    }
+
+    .card.big .card-caption {
+      font-size: 11px;
+    }
+
+    details.panel > summary {
+      cursor: pointer;
+      font-weight: 700;
+      font-size: 13px;
+      color: var(--ink);
+      list-style: none;
+    }
+
+    details.panel > summary::-webkit-details-marker {
+      display: none;
+    }
+
+    details.panel > summary::before {
+      content: "\25B8";
+      color: var(--muted);
+      margin-right: 6px;
+    }
+
+    details.panel[open] > summary::before {
+      content: "\25BE";
+    }
+
     .profit-positive {
       color: var(--green);
     }
@@ -1378,6 +1418,11 @@
         grid-template-columns: repeat(2, 1fr);
       }
 
+      .cards.cards-3,
+      .cards.cards-4 {
+        grid-template-columns: repeat(2, 1fr);
+      }
+
       .content {
         padding: 23px;
       }
@@ -1455,6 +1500,10 @@
       }
 
       .grid-main {
+        grid-template-columns: 1fr;
+      }
+
+      .cards.cards-3 {
         grid-template-columns: 1fr;
       }
 
@@ -1761,7 +1810,16 @@
               <p id="period-label">මෙම මාසයේ ඔබේ ව්‍යාපාර තත්ත්වය මෙන්න.</p>
             </div><button class="button" data-action="sale">＋ විකුණුමක් එක් කරන්න</button>
           </div>
-          <div class="cards" id="summary-cards"></div>
+          <div class="cards cards-3" id="summary-cards"></div>
+          <section class="panel" style="margin-bottom:17px">
+            <div class="panel-heading">
+              <div>
+                <h3>දැන් තත්වය</h3>
+                <p>මේ මොහොතේ ව්‍යාපාරයේ ප්‍රධාන ගණන්</p>
+              </div>
+            </div>
+            <div class="cards cards-4" id="status-cards" style="margin-bottom:0"></div>
+          </section>
           <div class="grid-main">
             <section class="panel">
               <div class="panel-heading">
@@ -1816,22 +1874,21 @@
                   class="muted">අඩු තොග ඇති වර්ග</span><strong id="low-stock-count">0</strong></div>
             </section>
           </div>
-          <section class="panel" style="margin-top:17px">
+          <section class="panel table-panel">
             <div class="panel-heading">
               <div>
-                <h3>මාසයේ තොග හා ලාභ ගණනය</h3>
-                <p>විකිණූ භාණ්ඩ පමණක් පිරිවැයට ගනී; ඉතිරි තොගය ඊළඟ මාසයට යයි.</p>
-              </div>
+                <h3>මෑත ගනුදෙනු</h3>
+                <p>තෝරාගත් මාසයේ අලුත්ම සටහන්</p>
+              </div><button class="button secondary small" data-page-link="sales">සියල්ල බලන්න</button>
             </div>
-            <div id="inventory-reconciliation"></div>
+            <div class="table-wrap" id="recent-transactions"></div>
           </section>
-          <section class="panel" style="margin-top:17px">
-            <div class="panel-heading">
-              <div>
-                <h3>දැනට ව්‍යාපාරයේ වටිනාකම</h3>
-                <p>ඉතිරි stock එක විකුණුම් මිලට ගණන් කළ ඇස්තමේන්තුව</p>
-              </div>
-            </div>
+          <details class="panel" style="margin-top:17px">
+            <summary>මාසයේ තොග හා ලාභ ගණනය — විස්තර බලන්න</summary>
+            <div id="inventory-reconciliation" style="margin-top:14px"></div>
+          </details>
+          <details class="panel" style="margin-top:12px">
+            <summary>දැනට ව්‍යාපාරයේ වටිනාකම — විස්තර බලන්න</summary>
             <div class="cards" id="business-worth-cards"></div>
             <div id="business-worth-details"></div>
             <form id="capital-form" class="capital-form">
@@ -1845,16 +1902,7 @@
             </form>
             <p class="hint">බිස්නස් එකට පිටින් ගත් ණය (Rs. 12,000) හෝ ඉතිරි ණය ශේෂය මෙහි සටහන් කළ හැක. ණය ගෙවූ පසු මෙය
               අඩු කර යාවත්කාලීන කරන්න.</p>
-          </section>
-          <section class="panel table-panel">
-            <div class="panel-heading">
-              <div>
-                <h3>මෑත ගනුදෙනු</h3>
-                <p>තෝරාගත් මාසයේ අලුත්ම සටහන්</p>
-              </div><button class="button secondary small" data-page-link="sales">සියල්ල බලන්න</button>
-            </div>
-            <div class="table-wrap" id="recent-transactions"></div>
-          </section>
+          </details>
         </section>
         <section id="page-sales" class="page hidden">
           <div class="page-head">
@@ -2703,9 +2751,9 @@
         }).join("");
         select.value = monthFilter;
       }
-      function card(label, value, icon, caption, extraClass, pageLink) {
+      function card(label, value, icon, caption, extraClass, pageLink, cardClass) {
         var linkAttr = pageLink ? ' data-page-link="' + esc(pageLink) + '" role="button" tabindex="0"' : "";
-        var cls = "card" + (pageLink ? " clickable" : "");
+        var cls = "card" + (pageLink ? " clickable" : "") + (cardClass ? " " + cardClass : "");
         return '<article class="' + cls + '"' + linkAttr + '><div class="card-top"><span>' + label + '</span><span class="card-icon">' + icon + '</span></div><div class="card-value ' + (extraClass || "") + '">' + value + '</div><div class="card-caption">' + caption + "</div></article>";
       }
       function purchaseSaleValue(purchases) {
@@ -2740,26 +2788,6 @@
           today(),
           state.supplierPayments
         );
-        var cashEstimateBasis = state.openingPosition && state.openingPosition.date <= today()
-          ? "Cutover ආරම්භක cash/bank"
-          : "මුල් ආයෝජනය";
-        document.getElementById("period-label").textContent = "මෙම මාසයේ ඔබේ ව්‍යාපාර තත්ත්වය මෙන්න (විස්තර බැලීමට card එකක් click කරන්න).";
-        document.getElementById("summary-cards").innerHTML =
-          card("පොත් අනුව ඇස්තමේන්තු cash + bank", money(recordedCashEstimate), "💵", cashEstimateBasis + " + ලැබීම් − purchases − වියදම් සහ supplier ගෙවීම්; actual cash count එකක් නොවේ", recordedCashEstimate < 0 ? "profit-negative" : "profit-positive") +
-          card("මුළු විකුණුම් (Sales)", money(data.revenue), "↗", data.sales.length + " විකුණුම් · විස්තර බලන්න →", "", "sales") +
-          card("මෙම මාසයේ ලැබුණු මුදල්", money(data.collected), "Rs", "cash sales + ණය අයකිරීම් →", "profit-positive", "sales") +
-          card("අපට ලැබිය යුතු ණය", money(data.receivable), "◷", "තෝරාගත් මාසය අවසානය වන විට කඩවලින් ලැබීමට ඇති මුළු ඉතිරි මුදල් →", data.receivable > 0 ? "profit-negative" : "", "credits") +
-          card("අපි ගෙවිය යුතු ණය", money(state.loanBalance), "−", "පිටින් ගත් ණය ශේෂය") +
-          card("Supplierට ගෙවිය යුතු", money(openingPayables), "−", "ආරම්භක සහ පසුකාලීන credit purchase ශේෂ") +
-          card("ඉතිරි තොගයේ වටිනාකම (ගත් මිලට)", money(currentStockCostValue), "▤", state.products.reduce(function (n, p) { return n + p.stock; }, 0) + " packet + " + state.products.reduce(function (n, p) { return n + (Number(p.rawStockKg) || 0); }, 0).toFixed(2) + " kg →", "", "stock") +
-          card("Processing කළ ප්‍රමාණය", monthProcPacks.toLocaleString("en-LK") + " packet", "⚙", monthProcs.reduce(function (n, p) {
-            var product = state.products.find(function (item) { return item.id === p.productId; });
-            return n + ((Number(p.packs) || 0) / (product ? product.setSize : 10));
-          }, 0).toLocaleString("en-LK", { maximumFractionDigits: 2 }) + " Card · " + monthProcKg.toFixed(2) + " kg · " + monthProcs.length + " සටහන් →", "", "processing") +
-          card("වෙනත් වියදම්", money(data.otherExpenses), "↘", "Processing කුලිය stock පිරිවැයට ඇතුළත් · " + data.expenses.length + " සටහන් →", "", "expenses") +
-          card("ශුද්ධ ලාභය (Net Profit)", data.profit === null ? "—" : money(data.profit), "◈", data.monthlySummary ? "සාරාංශ මාසය" : "විකුණුම් − විකුණූ තොග පිරිවැය − වියදම්", data.profit !== null && data.profit < 0 ? "profit-negative" : "profit-positive");
-        document.getElementById("product-count").textContent = state.products.length + " වර්ග";
-        document.getElementById("low-stock-count").textContent = state.products.filter(function (p) { return p.stock <= 10; }).length + " වර්ග";
         var currentCutoverDate = state.openingPosition && state.openingPosition.date <= today() ? state.openingPosition.date : "";
         var allOutstanding = state.sales.filter(function (sale) {
           return sale.date <= today() && (!currentCutoverDate || isOpeningBalanceSale(sale) || sale.date >= currentCutoverDate) &&
@@ -2768,6 +2796,28 @@
         var totalAllReceivable = allOutstanding.reduce(function (n, s) { return n + saleBalance(s); }, 0);
         var debtShopCount = new Set(allOutstanding.map(function (s) { return String(s.shop || "").trim() || "නම සඳහන් නැහැ"; })).size;
         var monthCollectedDebt = sum(selected(state.collections), "amount");
+        var lastMonth = previousMonth(monthFilter);
+        var lastMonthRevenue = state.sales.filter(function (sale) {
+          return !isOpeningBalanceSale(sale) && monthKey(sale.date) === lastMonth;
+        }).reduce(function (n, sale) { return n + (Number(sale.total) || 0); }, 0) +
+          state.monthlySummaries.filter(function (item) { return monthKey(item.date) === lastMonth; })
+            .reduce(function (n, item) { return n + (Number(item.income) || 0); }, 0);
+        var revenueDiff = data.revenue - lastMonthRevenue;
+        var revenueCaption = data.sales.length + " විකුණුම්" + (lastMonthRevenue > 0
+          ? (revenueDiff >= 0 ? " · පසුගිය මාසේට වඩා " + money(revenueDiff) + " වැඩි" : " · පසුගිය මාසේට වඩා " + money(Math.abs(revenueDiff)) + " අඩු")
+          : "");
+        document.getElementById("period-label").textContent = "මේ මාසේ ඔබේ ව්‍යාපාරය කොහොමද කියලා මෙන්න. විස්තර බලන්න ඕන නම් පහළින් තියෙන තැන් ඔබන්න.";
+        document.getElementById("summary-cards").innerHTML =
+          card("මේ මාසේ විකුණුම්", money(data.revenue), "↗", revenueCaption, "", "sales", "big") +
+          card("මේ මාසේ ලාභය", data.profit === null ? "—" : money(data.profit), "◈", data.monthlySummary ? "සාරාංශ මාසය" : "විකුණුම් − භාණ්ඩ පිරිවැය − වියදම්", data.profit !== null && data.profit < 0 ? "profit-negative" : "profit-positive", null, "big") +
+          card("කඩවලින් ලැබිය යුතු ණය", money(totalAllReceivable), "◷", allOutstanding.length + " ණය බිල් · කඩ " + debtShopCount + "ක්", totalAllReceivable > 0 ? "profit-negative" : "", "credits", "big");
+        document.getElementById("status-cards").innerHTML =
+          card("අතේ තියෙන මුදල (ඇස්ත.)", money(recordedCashEstimate), "💵", "ලැබීම් − වියදම් අනුව ගණනය", recordedCashEstimate < 0 ? "profit-negative" : "profit-positive") +
+          card("තොගයේ වටිනාකම", money(currentStockCostValue), "▤", state.products.reduce(function (n, p) { return n + p.stock; }, 0) + " packet + " + state.products.reduce(function (n, p) { return n + (Number(p.rawStockKg) || 0); }, 0).toFixed(2) + " kg →", "", "stock") +
+          card("Supplierට ගෙවිය යුතු", money(openingPayables), "−", "තොග ගත්ත ණය ශේෂය") +
+          card("පිට ණය", money(state.loanBalance), "−", "බිස්නස් එකට පිටින් ගත් ණය");
+        document.getElementById("product-count").textContent = state.products.length + " වර්ග";
+        document.getElementById("low-stock-count").textContent = state.products.filter(function (p) { return p.stock <= 10; }).length + " වර්ග";
         document.getElementById("credit-cards").innerHTML =
           card("මුළු ලැබිය යුතු ණය", money(totalAllReceivable), "◷", allOutstanding.length + " ණය බිල් · කඩ " + debtShopCount + "ක්", totalAllReceivable > 0 ? "profit-negative" : "") +
           card("මෙම මාසයේ අය කළ ණය", money(monthCollectedDebt), "Rs", selected(state.collections).length + " ණය අයකිරීම්", "profit-positive") +
