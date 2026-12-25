@@ -7,6 +7,7 @@ const express = require("express");
 const helmet = require("helmet");
 const { rateLimit } = require("express-rate-limit");
 const { Pool } = require("pg");
+const accounting = require("./assets/accounting");
 
 const scrypt = promisify(crypto.scrypt);
 const app = express();
@@ -129,16 +130,13 @@ function defaultBusinessState() {
     purchases: [],
     expenses: [],
     collections: [],
-    monthlySummaries: [{
-      id: "november-2026-ledger-summary",
-      date: "2026-11-01",
-      income: 11280,
-      cashReceived: 11280,
-      spending: 11880,
-      note: "November 2026 ledger totals; itemized stock costs and closing inventory were not provided."
-    }],
+    supplierPayments: [],
+    deliveries: [],
+    shops: [],
+    openingPosition: null,
+    monthlySummaries: [],
     openingCapital: 0,
-    loanBalance: 12000
+    loanBalance: 0
   };
 }
 
@@ -146,8 +144,15 @@ function validBusinessState(state) {
   if (!state || typeof state !== "object" || Array.isArray(state)) return false;
   const arrays = ["products", "sales", "purchases", "expenses", "collections", "monthlySummaries"];
   if (!arrays.every(function (key) { return Array.isArray(state[key]); })) return false;
+  if (typeof state.supplierPayments !== "undefined" && !Array.isArray(state.supplierPayments)) return false;
+  if (typeof state.deliveries !== "undefined" && !Array.isArray(state.deliveries)) return false;
   return Number.isFinite(Number(state.openingCapital)) && Number(state.openingCapital) >= 0 &&
-    Number.isFinite(Number(state.loanBalance)) && Number(state.loanBalance) >= 0;
+    Number.isFinite(Number(state.loanBalance)) && Number(state.loanBalance) >= 0 &&
+    accounting.validLedgerState(state) &&
+    accounting.validSupplierPurchases(state.purchases) &&
+    accounting.validOpeningPosition(state.openingPosition, state.products) &&
+    accounting.validSupplierPayments(state.supplierPayments || [], state.openingPosition, state.purchases) &&
+    accounting.validDeliveries(state.deliveries || [], state.sales);
 }
 
 async function initializeDatabase() {

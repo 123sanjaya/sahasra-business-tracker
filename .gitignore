@@ -3,3 +3,6 @@ node_modules/
 npm-debug.log*
 *.sql
 *.dump
+*.tmp.js
+tmp-*
+*backup*.json
