@@ -3303,7 +3303,7 @@
         var stocked = state.products.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
         document.getElementById("stock-table").innerHTML = table(["වර්ගය", "ක්‍රමය", "packet බර", "packet / card තොගය", "අමු kg තොගය", "අමු තොග වටිනාකම", "ඒකක පිරිවැය", ""], stocked.map(function (p) {
           var source = p.source === "homemade" ? "ගෙදර නිෂ්පාදිත" : "මිලදී ගත්";
-          return "<tr><td class=\"product-name\">" + esc(p.name) + "</td><td><span class=\"badge\">" + source + "</span></td><td>" + p.packGrams + " g</td><td class=\"" + (p.stock <= 10 ? "stock-low" : "") + "\">" + formatCardCount(p.stock, p.setSize) + "</td><td>" + p.rawStockKg.toFixed(2) + " kg</td><td>" + money(p.rawStockValue) + "</td><td>" + money(p.unitCost) + '</td><td><button class="button secondary small" type="button" data-edit-stock="' + esc(p.id) + '">සකසන්න</button></td></tr>';
+          return "<tr><td class=\"product-name\">" + esc(p.name) + ' <button class="button secondary small" type="button" data-edit-product="' + esc(p.id) + '" title="වර්ගයේ නම සහ මිල සකසන්න">✏️</button>' + "</td><td><span class=\"badge\">" + source + "</span></td><td>" + p.packGrams + " g</td><td class=\"" + (p.stock <= 10 ? "stock-low" : "") + "\">" + formatCardCount(p.stock, p.setSize) + "</td><td>" + p.rawStockKg.toFixed(2) + " kg</td><td>" + money(p.rawStockValue) + "</td><td>" + money(p.unitCost) + '</td><td><button class="button secondary small" type="button" data-edit-stock="' + esc(p.id) + '">තොගය සකසන්න</button></td></tr>';
         }), "තොග වර්ග නැත. පළමුව වර්ගයක් එක් කරන්න.");
       }
       function renderProcessing() {
@@ -3339,8 +3339,8 @@
         estimateProduct.disabled = state.products.length === 0;
         if (state.products.some(function (p) { return p.id === selectedProductId; })) estimateProduct.value = selectedProductId;
         else if (state.products.length) estimateProduct.value = state.products[0].id;
-        document.getElementById("products-table").innerHTML = table(["වර්ගයේ නම", "නිෂ්පාදනය", "packet එකකට අමුද්‍රව්‍ය", "set එකකට packet", "එක් set එකේ ආදායම", "කඩේට දෙන packet මිල", "packet තොගය", "අමු kg", "ඒකක පිරිවැය", ""], state.products.map(function (p) {
-          return "<tr><td class=\"product-name\">" + esc(p.name) + "</td><td>" + (p.source === "homemade" ? "ගෙදර හදන" : "මිලදී ගන්නා") + "</td><td>" + p.packGrams + " g</td><td>" + p.setSize + "</td><td><strong>" + money(p.setSize * p.price) + "</strong></td><td>" + money(p.price) + "</td><td class=\"" + (p.stock <= 10 ? "stock-low" : "") + "\">" + p.stock + "</td><td>" + p.rawStockKg.toFixed(2) + "</td><td>" + money(p.unitCost) + '</td><td><button class="button secondary small" type="button" data-edit-product="' + esc(p.id) + '">සකසන්න</button></td></tr>';
+        document.getElementById("products-table").innerHTML = table(["වර්ගයේ නම", "නිෂ්පාදනය", "packet එකකට අමුද්‍රව්‍ය", "set එකකට packet", "එක් set එකේ ආදායම", "කඩේට දෙන packet මිල", "packet තොගය", "අමු kg", "ඒකක පිරිවැය"], state.products.map(function (p) {
+          return "<tr><td class=\"product-name\">" + esc(p.name) + ' <button class="button secondary small" type="button" data-edit-product="' + esc(p.id) + '">✏️ සකසන්න</button>' + "</td><td>" + (p.source === "homemade" ? "ගෙදර හදන" : "මිලදී ගන්නා") + "</td><td>" + p.packGrams + " g</td><td>" + p.setSize + "</td><td><strong>" + money(p.setSize * p.price) + "</strong></td><td>" + money(p.price) + "</td><td class=\"" + (p.stock <= 10 ? "stock-low" : "") + "\">" + p.stock + "</td><td>" + p.rawStockKg.toFixed(2) + "</td><td>" + money(p.unitCost) + "</td></tr>";
         }), "ඔබගේ නිෂ්පාදන වර්ග මෙහි එක් කරන්න.");
         renderKgEstimate();
       }
