@@ -5499,9 +5499,185 @@
               seenBase[bName] = true;
               bulkChoices.push({ id: p.id, label: bName });
             });
-          } else {
-            bulkChoices = sourceOptions.map(function (p) { return { id: p.id, label: p.name + " (" + p.packGrams + "g)" }; });
+            var bulkProdOpts = bulkChoices.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.label) + "</option>"; }).join("") +
+              '<option value="__NEW_PROD__">＋ අලුත් වර්ගයක් එක් කරන්න</option>';
+            var supplierList = Array.from(new Set(state.purchases.filter(function (p) { return p.supplierName; }).map(function (p) { return p.supplierName; }))).map(function (name) { return '<option value="' + esc(name) + '">'; }).join("");
+            var bulkFields = '<form id="entry-form"><div class="form-grid">' +
+              field("දිනය", "date", '<input type="date" name="date" value="' + today() + '" required>') +
+              field("මිලදී ගත් කෙනා / Supplier", "supplier", '<input maxlength="80" name="supplier" list="supplier-list" placeholder="නම / Supplier">') +
+              '<datalist id="supplier-list">' + supplierList + "</datalist>" +
+              '<div class="field full"><div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:4px"><label style="margin:0">මිලදී ගත් වර්ග (kg)</label><button type="button" id="add-bulk-row-btn" class="button secondary small">＋ තව වර්ගයක් එක් කරන්න</button></div><div id="bulk-items-wrap" class="sale-items-wrap"></div></div>' +
+              '<div class="sale-summary-box">' +
+                '<div class="sale-summary-line"><span class="muted">මුළු කිලෝ ගණන</span><strong id="bulk-sum-kg">0.00 kg</strong></div>' +
+                '<div class="sale-summary-line grand"><span>බිලේ මුළු මුදල</span><span id="bulk-sum-total">Rs 0</span></div>' +
+              '</div>' +
+              field("දැන් ගෙවූ මුදල (Rs)", "paidAmount", '<input type="number" min="0" step="0.01" name="paidAmount" value="0">') +
+              field("ගෙවීම කළේ", "paymentMethod", '<select name="paymentMethod"><option value="cash">Cash</option><option value="bank">Bank</option></select>') +
+              field("ඉතිරි Supplier ණය (Rs)", "supplierDue", '<input readonly name="supplierDue" value="Rs 0" style="font-weight:700;color:var(--red)">', true) +
+              '<div class="field full" style="display:flex;gap:8px;flex-wrap:wrap"><button type="button" id="bulk-pay-full-btn" class="button secondary small">සම්පූර්ණ බිල ගෙව්වා</button><button type="button" id="bulk-pay-zero-btn" class="button secondary small">ණයට (Rs 0)</button></div>' +
+              '</div><div class="form-error" id="form-error"></div><div class="modal-foot"><button type="button" class="button secondary" data-close>අවලංගු</button><button class="button" type="submit">තොගයට එක් කරන්න</button></div></form>';
+            document.getElementById("stock-fields").innerHTML = bulkFields;
+            document.getElementById("stock-fields").querySelector("[data-close]").addEventListener("click", closeModal);
+
+            var bulkForm = document.getElementById("entry-form");
+            var bulkWrap = document.getElementById("bulk-items-wrap");
+            var paidTouched = false;
+
+            function addBulkRow() {
+              var row = document.createElement("div");
+              row.className = "sale-item-row";
+              row.innerHTML =
+                '<select name="rowProduct" aria-label="වර්ගය">' + bulkProdOpts + "</select>" +
+                '<input type="number" min="0.01" step="0.01" name="rowKg" placeholder="kg" aria-label="ප්‍රමාණය (kg)">' +
+                '<input type="number" min="0.01" step="0.01" name="rowCostKg" placeholder="Rs/kg" aria-label="කිලෝ 1ක මිල">' +
+                '<button type="button" class="sale-row-remove" title="ඉවත් කරන්න">×</button>' +
+                '<div class="new-prod-row hidden" style="grid-column:1 / -1;display:grid;grid-template-columns:1.3fr .7fr .8fr;gap:6px;padding-top:4px">' +
+                  '<input maxlength="50" name="newProdName" placeholder="අලුත් වර්ගයේ නම">' +
+                  '<input type="number" min="1" step="1" name="newProdGrams" value="45" placeholder="g">' +
+                  '<select name="newProdSetSize"><option value="10" selected>100/= (10)</option><option value="20">50/= (20)</option></select>' +
+                "</div>" +
+                '<div class="sale-item-meta"><span class="row-pack-info"></span><strong class="row-total-info">Rs 0</strong></div>';
+              bulkWrap.appendChild(row);
+              var pSel = row.querySelector('[name="rowProduct"]');
+              if (!bulkChoices.length) pSel.value = "__NEW_PROD__";
+              function toggleNewRow() {
+                var isNew = pSel.value === "__NEW_PROD__";
+                row.querySelector(".new-prod-row").classList.toggle("hidden", !isNew);
+                row.querySelector('[name="newProdName"]').required = isNew;
+                recalcBulk();
+              }
+              pSel.addEventListener("change", toggleNewRow);
+              row.querySelector('[name="rowKg"]').addEventListener("input", recalcBulk);
+              row.querySelector('[name="rowCostKg"]').addEventListener("input", recalcBulk);
+              row.querySelector(".sale-row-remove").addEventListener("click", function () {
+                if (bulkWrap.children.length <= 1) { notify("අවම වශයෙන් එක් වර්ගයක්වත් තිබිය යුතුයි."); return; }
+                row.remove();
+                recalcBulk();
+              });
+              toggleNewRow();
+            }
+
+            function getBulkTotals() {
+              var totalKg = 0;
+              var billTotal = 0;
+              Array.prototype.slice.call(bulkWrap.children).forEach(function (row) {
+                var pSel = row.querySelector('[name="rowProduct"]');
+                var kg = Number(row.querySelector('[name="rowKg"]').value) || 0;
+                var costKg = Number(row.querySelector('[name="rowCostKg"]').value) || 0;
+                var lineTotal = Number((kg * costKg).toFixed(2));
+                totalKg += kg;
+                billTotal += lineTotal;
+                var prod = pSel.value === "__NEW_PROD__" ? null : state.products.find(function (p) { return p.id === pSel.value; });
+                var curKg = prod ? (Number(prod.rawStockKg) || 0) : 0;
+                row.querySelector(".row-pack-info").textContent = "දැනට අමු: " + curKg.toFixed(2) + " kg → නව: " + (curKg + kg).toFixed(2) + " kg";
+                row.querySelector(".row-total-info").textContent = money(lineTotal);
+              });
+              return { totalKg: totalKg, billTotal: Number(billTotal.toFixed(2)) };
+            }
+
+            function recalcBulk() {
+              var t = getBulkTotals();
+              document.getElementById("bulk-sum-kg").textContent = t.totalKg.toFixed(2) + " kg";
+              document.getElementById("bulk-sum-total").textContent = money(t.billTotal);
+              if (!paidTouched) bulkForm.elements.paidAmount.value = t.billTotal.toFixed(2);
+              var paid = Number(bulkForm.elements.paidAmount.value) || 0;
+              var due = Math.max(0, t.billTotal - paid);
+              bulkForm.elements.supplierDue.value = money(due);
+              bulkForm.elements.supplierDue.style.color = due > 0.005 ? "var(--red)" : "var(--green-dark)";
+            }
+
+            document.getElementById("add-bulk-row-btn").addEventListener("click", addBulkRow);
+            bulkForm.elements.paidAmount.addEventListener("input", function () { paidTouched = true; recalcBulk(); });
+            document.getElementById("bulk-pay-full-btn").addEventListener("click", function () {
+              paidTouched = true;
+              bulkForm.elements.paidAmount.value = getBulkTotals().billTotal.toFixed(2);
+              recalcBulk();
+            });
+            document.getElementById("bulk-pay-zero-btn").addEventListener("click", function () {
+              paidTouched = true;
+              bulkForm.elements.paidAmount.value = "0";
+              recalcBulk();
+            });
+            addBulkRow();
+
+            bulkForm.addEventListener("submit", function (event) {
+              event.preventDefault();
+              var dateVal = bulkForm.elements.date.value;
+              var supplierName = bulkForm.elements.supplier.value.trim();
+              var payMethod = bulkForm.elements.paymentMethod.value;
+              var rows = Array.prototype.slice.call(bulkWrap.children);
+              var parsedItems = [];
+              for (var i = 0; i < rows.length; i++) {
+                var row = rows[i];
+                var pSel = row.querySelector('[name="rowProduct"]');
+                var kg = Number(row.querySelector('[name="rowKg"]').value);
+                var costKg = Number(row.querySelector('[name="rowCostKg"]').value);
+                if (!Number.isFinite(kg) || kg <= 0 || !Number.isFinite(costKg) || costKg < 0) {
+                  return showError("සියලුම වර්ගවල කිලෝ ගණන සහ කිලෝ 1ක මිල නිවැරදිව ඇතුළත් කරන්න.");
+                }
+                var product = null;
+                var createdNew = false;
+                if (pSel.value === "__NEW_PROD__") {
+                  var nName = row.querySelector('[name="newProdName"]').value.trim();
+                  var nGrams = Number(row.querySelector('[name="newProdGrams"]').value);
+                  var nSet = Number(row.querySelector('[name="newProdSetSize"]').value);
+                  var nPrice = 800 / nSet;
+                  if (!nName || !Number.isFinite(nGrams) || nGrams <= 0) {
+                    return showError("අලුත් වර්ගයේ නම සහ ග්‍රෑම් ගණන නිවැරදිව ඇතුළත් කරන්න.");
+                  }
+                  product = { id: id(), name: nName, source: "bulk", packGrams: nGrams, setSize: nSet, price: nPrice, retailPrice: nSet === 20 ? 50 : 100, stock: 0, unitCost: 0, rawStockKg: 0, rawStockValue: 0 };
+                  createdNew = true;
+                } else {
+                  product = state.products.find(function (p) { return p.id === pSel.value; });
+                }
+                if (!product) return showError("වර්ගය පරීක්ෂා කරන්න.");
+                parsedItems.push({ product: product, createdNew: createdNew, kilos: kg, totalCost: Number((kg * costKg).toFixed(2)) });
+              }
+
+              var billTotal = parsedItems.reduce(function (s, it) { return s + it.totalCost; }, 0);
+              var paidTotal = Number(bulkForm.elements.paidAmount.value || 0);
+              if (!Number.isFinite(paidTotal) || paidTotal < 0 || paidTotal - billTotal > 0.005) {
+                return showError("දැන් ගෙවූ මුදල බිලේ මුළු මුදලට (" + money(billTotal) + ") වඩා වැඩි විය නොහැක.");
+              }
+              var dueTotal = Math.max(0, billTotal - paidTotal);
+              if (dueTotal > 0.005) {
+                var activeCutoverDate = state.openingPosition && state.openingPosition.date <= today() ? state.openingPosition.date : "";
+                if (!supplierName) return showError("ණයට ගන්නා තොගයට Supplier නම අනිවාර්යයි.");
+                if (!activeCutoverDate || dateVal < activeCutoverDate || dateVal > today()) {
+                  return showError("Supplier ණයට තොග ගනුදෙනු සටහන් කළ හැක්කේ cutover දිනයෙන් පසු අද දිනය දක්වා පමණයි.");
+                }
+              }
+
+              var paidLeft = Number(paidTotal.toFixed(2));
+              parsedItems.forEach(function (it) {
+                if (it.createdNew) state.products.push(it.product);
+                it.product.rawStockKg = Number(((Number(it.product.rawStockKg) || 0) + it.kilos).toFixed(4));
+                it.product.rawStockValue = Number(((Number(it.product.rawStockValue) || 0) + it.totalCost).toFixed(2));
+                var itemPaid = Math.min(it.totalCost, Math.max(0, paidLeft));
+                paidLeft = Number((paidLeft - itemPaid).toFixed(2));
+                state.purchases.push({
+                  id: id(),
+                  date: dateVal,
+                  productId: it.product.id,
+                  mode: "bulk",
+                  supplierName: supplierName,
+                  kilos: it.kilos,
+                  packs: 0,
+                  totalCost: it.totalCost,
+                  finishedCost: 0,
+                  usedKg: 0,
+                  usedCost: 0,
+                  ingredients: "",
+                  paidAmount: Number(itemPaid.toFixed(2)),
+                  paymentMethod: payMethod
+                });
+              });
+              saveState(); closeModal(); render();
+              notify("වර්ග " + parsedItems.length + "ක තොග මිලදී ගැනීම සටහන් කළා.");
+            });
+            return;
           }
+          bulkChoices = sourceOptions.map(function (p) { return { id: p.id, label: p.name + " (" + p.packGrams + "g)" }; });
           var prodOpts = bulkChoices.map(function (c) { return '<option value="' + esc(c.id) + '">' + esc(c.label) + "</option>"; }).join("") +
             '<option value="__NEW_PROD__">＋ අලුත් වර්ගයක් එක් කරන්න</option>';
           var fields = '<form id="entry-form"><div class="form-grid">' +
