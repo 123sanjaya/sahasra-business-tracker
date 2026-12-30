@@ -146,6 +146,7 @@ function validBusinessState(state) {
   if (!arrays.every(function (key) { return Array.isArray(state[key]); })) return false;
   if (typeof state.supplierPayments !== "undefined" && !Array.isArray(state.supplierPayments)) return false;
   if (typeof state.deliveries !== "undefined" && !Array.isArray(state.deliveries)) return false;
+  if (typeof state.recycleBin !== "undefined" && !Array.isArray(state.recycleBin)) return false;
   return Number.isFinite(Number(state.openingCapital)) && Number(state.openingCapital) >= 0 &&
     Number.isFinite(Number(state.loanBalance)) && Number(state.loanBalance) >= 0 &&
     accounting.validLedgerState(state) &&
@@ -180,6 +181,27 @@ async function initializeDatabase() {
       updated_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
       updated_by TEXT REFERENCES users(id)
     );
+    CREATE TABLE IF NOT EXISTS state_history (
+      id BIGSERIAL PRIMARY KEY,
+      changed_at TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+      user_id TEXT REFERENCES users(id) ON DELETE SET NULL,
+      username TEXT,
+      action TEXT NOT NULL,
+      entity TEXT NOT NULL,
+      entity_id TEXT,
+      summary TEXT,
+      version BIGINT,
+      before TEXT,
+      after TEXT
+    );
+    CREATE INDEX IF NOT EXISTS state_history_entity_idx ON state_history(entity, entity_id);
+    CREATE TABLE IF NOT EXISTS state_snapshots (
+      id BIGSERIAL PRIMARY KEY,
+      version BIGINT NOT NULL,
+      data JSONB NOT NULL,
+      created_by TEXT,
+      created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
+    );
   `);
   await pool.query("DELETE FROM sessions WHERE expires_at <= NOW()");
 
@@ -212,6 +234,32 @@ async function ensureBusinessState() {
     "INSERT INTO business_state (id, data, version) VALUES (1, $1::jsonb, 0) ON CONFLICT (id) DO NOTHING",
     [JSON.stringify(defaultBusinessState())]
   );
+}
+
+async function recordHistory(req, changes, version) {
+  if (!Array.isArray(changes) || !changes.length) return;
+  const entries = changes.slice(0, 50);
+  for (const change of entries) {
+    if (!change || typeof change !== "object" || Array.isArray(change)) continue;
+    const action = String(change.action || "update").slice(0, 20);
+    const entity = String(change.entity || "unknown").slice(0, 40);
+    const entityId = change.entityId === null || typeof change.entityId === "undefined" ? null : String(change.entityId).slice(0, 80);
+    const summary = change.summary === null || typeof change.summary === "undefined" ? null : String(change.summary).slice(0, 300);
+    const before = change.before && typeof change.before === "object" ? JSON.stringify(change.before).slice(0, 4000) : null;
+    const after = change.after && typeof change.after === "object" ? JSON.stringify(change.after).slice(0, 4000) : null;
+    await pool.query(
+      "INSERT INTO state_history (user_id, username, action, entity, entity_id, summary, version, before, after) VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)",
+      [req.user.id, req.user.username, action, entity, entityId, summary, version, before, after]
+    );
+  }
+}
+
+async function saveSnapshot(version, serializedState, userId) {
+  await pool.query(
+    "INSERT INTO state_snapshots (version, data, created_by) VALUES ($1, $2::jsonb, $3)",
+    [version, serializedState, userId]
+  );
+  await pool.query("DELETE FROM state_snapshots WHERE id NOT IN (SELECT id FROM state_snapshots ORDER BY id DESC LIMIT 25)");
 }
 
 const loginLimiter = rateLimit({
@@ -285,7 +333,10 @@ async function writeBusinessState(req, res, ownerOnly) {
       version: Number(latest.rows[0].version)
     });
   }
-  res.json({ version: Number(result.rows[0].version) });
+  const newVersion = Number(result.rows[0].version);
+  await recordHistory(req, req.body && req.body.changes, newVersion);
+  await saveSnapshot(newVersion, serialized, req.user.id);
+  res.json({ version: newVersion });
 }
 
 app.put("/api/state", requireSameOrigin, requireAuth, asyncRoute(function (req, res) {
@@ -342,6 +393,63 @@ app.post("/api/password", requireSameOrigin, requireAuth, asyncRoute(async funct
   await pool.query("UPDATE users SET password_hash = $1 WHERE id = $2", [await hashPassword(newPassword), req.user.id]);
   await pool.query("DELETE FROM sessions WHERE user_id = $1 AND token_hash <> $2", [req.user.id, req.sessionHash]);
   res.json({ success: true });
+}));
+
+app.get("/api/history", requireSameOrigin, requireAuth, requireOwner, asyncRoute(async function (req, res) {
+  const limit = Math.min(Math.max(Number(req.query.limit) || 100, 1), 500);
+  const entity = typeof req.query.entity === "string" ? req.query.entity.slice(0, 40) : "";
+  const params = [];
+  let where = "";
+  if (entity) {
+    params.push(entity);
+    where = " WHERE entity = $" + params.length;
+  }
+  params.push(limit);
+  const result = await pool.query(
+    "SELECT id, changed_at, username, action, entity, entity_id, summary, version FROM state_history" + where + " ORDER BY id DESC LIMIT $" + params.length,
+    params
+  );
+  res.json({
+    history: result.rows.map(function (row) {
+      return {
+        id: Number(row.id),
+        changedAt: row.changed_at,
+        username: row.username,
+        action: row.action,
+        entity: row.entity,
+        entityId: row.entity_id,
+        summary: row.summary,
+        version: row.version === null ? null : Number(row.version)
+      };
+    })
+  });
+}));
+
+app.get("/api/snapshots", requireSameOrigin, requireAuth, requireOwner, asyncRoute(async function (req, res) {
+  const result = await pool.query("SELECT id, version, created_by, created_at FROM state_snapshots ORDER BY id DESC LIMIT 25");
+  res.json({
+    snapshots: result.rows.map(function (row) {
+      return { id: Number(row.id), version: Number(row.version), createdBy: row.created_by, createdAt: row.created_at };
+    })
+  });
+}));
+
+app.post("/api/snapshots/:id/restore", requireSameOrigin, requireAuth, requireOwner, asyncRoute(async function (req, res) {
+  const id = Number(req.params.id);
+  if (!Number.isSafeInteger(id) || id <= 0) return res.status(400).json({ error: "invalid_snapshot" });
+  const snapshot = await pool.query("SELECT data FROM state_snapshots WHERE id = $1", [id]);
+  if (!snapshot.rowCount) return res.status(404).json({ error: "snapshot_not_found" });
+  const data = snapshot.rows[0].data;
+  if (!validBusinessState(data)) return res.status(400).json({ error: "invalid_business_state" });
+  await ensureBusinessState();
+  const restored = await pool.query(
+    "UPDATE business_state SET data = $1::jsonb, version = version + 1, updated_at = NOW(), updated_by = $2 WHERE id = 1 RETURNING data, version",
+    [JSON.stringify(data), req.user.id]
+  );
+  const newVersion = Number(restored.rows[0].version);
+  await recordHistory(req, [{ action: "restore", entity: "state", entityId: String(id), summary: "පරණ තත්වයකට ආපසු ගත්තා (#" + id + ")" }], newVersion);
+  await saveSnapshot(newVersion, JSON.stringify(data), req.user.id);
+  res.json({ state: restored.rows[0].data, version: newVersion });
 }));
 
 app.use("/api", function (req, res) {

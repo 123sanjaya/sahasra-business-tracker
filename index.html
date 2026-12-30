@@ -2253,6 +2253,7 @@
       var syncRetryTimer = null;
       var syncRetryDelayMs = 5000;
       var cloudStateCache = null;
+      var lastSyncedState = null;
       var syncQueue = Promise.resolve();
       var currentUser = null;
       var managedUsers = [];
@@ -2286,6 +2287,56 @@
           if (product.setSize !== 10 && product.setSize !== 20) product.setSize = product.retailPrice === 50 ? 20 : 10;
         });
       }
+      function pruneRecycleBin() {
+        if (!Array.isArray(state.recycleBin)) { state.recycleBin = []; return; }
+        var cutoff = Date.now() - 30 * 24 * 60 * 60 * 1000;
+        state.recycleBin = state.recycleBin.filter(function (entry) {
+          var time = entry && entry.deletedAt ? Date.parse(entry.deletedAt) : 0;
+          return Number.isFinite(time) && time >= cutoff;
+        });
+      }
+      var historyEntityMeta = [
+        { key: "sales", label: "විකුණුම", detail: function (r) { return " · " + (r.shop || "") + " · " + (r.date || "") + " · " + money(r.total); } },
+        { key: "returns", label: "ආපසු භාණ්ඩය", detail: function (r) { return " · " + (r.date || "") + " · " + money(r.total); } },
+        { key: "purchases", label: "තොග මිලදී ගැනීම", detail: function (r) { return " · " + (r.date || ""); } },
+        { key: "expenses", label: "වියදම", detail: function (r) { return " · " + (r.category || "") + " · " + (r.date || "") + " · " + money(r.amount); } },
+        { key: "collections", label: "ණය අයකිරීම", detail: function (r) { return " · " + (r.date || "") + " · " + money(r.amount); } },
+        { key: "supplierPayments", label: "Supplier ගෙවීම", detail: function (r) { return " · " + (r.date || "") + " · " + money(r.amount); } },
+        { key: "monthlySummaries", label: "මාසික සාරාංශය", detail: function (r) { return " · " + String(r.date || "").slice(0, 7); } },
+        { key: "products", label: "වර්ගය", detail: function (r) { return " · " + (r.name || ""); } }
+      ];
+      function diffStateChanges(before, after) {
+        var changes = [];
+        if (!before || !after) return changes;
+        historyEntityMeta.forEach(function (meta) {
+          var beforeList = Array.isArray(before[meta.key]) ? before[meta.key] : [];
+          var afterList = Array.isArray(after[meta.key]) ? after[meta.key] : [];
+          var beforeMap = Object.create(null);
+          beforeList.forEach(function (item) { if (item && item.id) beforeMap[item.id] = JSON.stringify(item); });
+          var afterMap = Object.create(null);
+          afterList.forEach(function (item) { if (item && item.id) afterMap[item.id] = item; });
+          afterList.forEach(function (item) {
+            if (!item || !item.id) return;
+            var beforeJson = beforeMap[item.id];
+            if (!beforeJson) {
+              changes.push({ entity: meta.key, entityId: item.id, action: "create", summary: meta.label + " එක් කළා" + meta.detail(item), after: item });
+            } else if (beforeJson !== JSON.stringify(item)) {
+              changes.push({ entity: meta.key, entityId: item.id, action: "update", summary: meta.label + " වෙනස් කළා" + meta.detail(item), before: JSON.parse(beforeJson), after: item });
+            }
+          });
+          beforeList.forEach(function (item) {
+            if (!item || !item.id) return;
+            if (!afterMap[item.id]) changes.push({ entity: meta.key, entityId: item.id, action: "delete", summary: meta.label + " මකා දැමුවා" + meta.detail(item), before: item });
+          });
+        });
+        if (JSON.stringify(before.shops || []) !== JSON.stringify(after.shops || [])) {
+          changes.push({ entity: "shops", entityId: null, action: "update", summary: "කඩ ලැයිස්තුව වෙනස් කළා" });
+        }
+        if (Number(before.openingCapital) !== Number(after.openingCapital) || Number(before.loanBalance) !== Number(after.loanBalance) || JSON.stringify(before.openingPosition || null) !== JSON.stringify(after.openingPosition || null)) {
+          changes.push({ entity: "settings", entityId: null, action: "update", summary: "මුල් ආයෝජනය / ණය / ආරම්භක ශේෂය වෙනස් කළා" });
+        }
+        return changes.slice(0, 50);
+      }
       function loadState() {
         try {
           var saved = JSON.parse(localStorage.getItem(STORE_KEY) || "{}");
@@ -2301,6 +2352,7 @@
             deliveries: Array.isArray(saved.deliveries) ? saved.deliveries : [],
             monthlySummaries: Array.isArray(saved.monthlySummaries) ? saved.monthlySummaries : [],
             shops: Array.isArray(saved.shops) ? saved.shops : [],
+            recycleBin: Array.isArray(saved.recycleBin) ? saved.recycleBin : [],
             openingPosition: saved.openingPosition && typeof saved.openingPosition === "object" ? saved.openingPosition : null,
             openingCapital: Number.isFinite(openingCapital) && openingCapital >= 0 ? openingCapital : 0,
             loanBalance: Number.isFinite(Number(saved.loanBalance)) && Number(saved.loanBalance) >= 0 ? Number(saved.loanBalance) : 0
@@ -2308,7 +2360,7 @@
         } catch (error) {
           console.error("Could not load saved Sahasra business data.", error);
           notify("පෙර සුරැකි දත්ත කියවීමට නොහැකි විය. අලුත් හිස් ගිණුමක් විවෘත කළා.");
-          return { products: [], sales: [], returns: [], purchases: [], expenses: [], collections: [], supplierPayments: [], deliveries: [], monthlySummaries: [], shops: [], openingPosition: null, openingCapital: 0, loanBalance: 0 };
+          return { products: [], sales: [], returns: [], purchases: [], expenses: [], collections: [], supplierPayments: [], deliveries: [], monthlySummaries: [], shops: [], recycleBin: [], openingPosition: null, openingCapital: 0, loanBalance: 0 };
         }
       }
       function readPendingChange() {
@@ -2319,6 +2371,7 @@
         try {
           localStorage.setItem(PENDING_KEY, JSON.stringify({
             state: snapshot,
+            baseState: lastSyncedState,
             baseVersion: cloudVersion,
             savedAt: new Date().toISOString()
           }));
@@ -2367,9 +2420,10 @@
         try {
           var result = await apiRequest("/api/state", {
             method: "PUT",
-            body: JSON.stringify({ state: pending.state, version: cloudVersion })
+            body: JSON.stringify({ state: pending.state, version: cloudVersion, changes: diffStateChanges(pending.baseState, pending.state) })
           });
           cloudVersion = Number(result.version);
+          lastSyncedState = JSON.parse(JSON.stringify(pending.state));
           syncError = null;
           syncRetryDelayMs = 5000;
           var latest = readPendingChange();
@@ -2434,6 +2488,9 @@
           state = cloudState;
           if (!Array.isArray(state.returns)) state.returns = [];
           if (!Array.isArray(state.supplierPayments)) state.supplierPayments = [];
+          if (!Array.isArray(state.recycleBin)) state.recycleBin = [];
+          pruneRecycleBin();
+          lastSyncedState = JSON.parse(JSON.stringify(state));
           normalizeProducts();
           resetMonthFromState();
           setMonthOptions();
@@ -2516,6 +2573,7 @@
         var cloudState = response.state;
         if (!Array.isArray(cloudState.returns)) cloudState.returns = [];
         if (!Array.isArray(cloudState.supplierPayments)) cloudState.supplierPayments = [];
+        if (!Array.isArray(cloudState.recycleBin)) cloudState.recycleBin = [];
         cloudVersion = Number(response.version);
         cloudStateCache = cloudState;
         var pending = readPendingChange();
@@ -2528,6 +2586,9 @@
           syncPending = false;
           syncConflict = false;
         }
+        if (!Array.isArray(state.recycleBin)) state.recycleBin = [];
+        pruneRecycleBin();
+        lastSyncedState = JSON.parse(JSON.stringify(pending && pending.state ? (pending.baseState || cloudState) : cloudState));
         syncError = null;
         normalizeProducts();
         cloudReady = true;
@@ -2553,6 +2614,9 @@
             state = response.state;
             if (!Array.isArray(state.returns)) state.returns = [];
             if (!Array.isArray(state.supplierPayments)) state.supplierPayments = [];
+            if (!Array.isArray(state.recycleBin)) state.recycleBin = [];
+            pruneRecycleBin();
+            lastSyncedState = JSON.parse(JSON.stringify(state));
             cloudVersion = Number(response.version);
             cloudStateCache = state;
             normalizeProducts();
@@ -3455,6 +3519,9 @@
         document.getElementById("owner-tools").classList.toggle("hidden", !isCloudMode || !currentUser || currentUser.role !== "owner");
         document.getElementById("import-control").classList.toggle("hidden", isCloudMode && (!currentUser || currentUser.role !== "owner"));
         document.getElementById("local-backup-note").classList.toggle("hidden", !isCloudMode || !localBackupPresent);
+        document.getElementById("history-panel").classList.toggle("hidden", !isCloudMode || !currentUser || currentUser.role !== "owner");
+        document.getElementById("snapshot-panel").classList.toggle("hidden", !isCloudMode || !currentUser || currentUser.role !== "owner");
+        renderRecycleBin();
         renderCutoverSetup();
         var userRows = managedUsers.map(function (user) {
           var action = user.isActive ? "අක්‍රිය කරන්න" : "සක්‍රිය කරන්න";
@@ -3724,14 +3791,17 @@
           state = backup.state;
           if (!Array.isArray(state.returns)) state.returns = [];
           if (!Array.isArray(state.supplierPayments)) state.supplierPayments = [];
+          if (!Array.isArray(state.recycleBin)) state.recycleBin = [];
+          pruneRecycleBin();
           importStarted = true;
           normalizeProducts();
           if (isCloudMode) {
             var result = await apiRequest("/api/state/import", {
               method: "POST",
-              body: JSON.stringify({ state: state, version: cloudVersion })
+              body: JSON.stringify({ state: state, version: cloudVersion, changes: diffStateChanges(lastSyncedState, state) })
             });
             cloudVersion = Number(result.version);
+            lastSyncedState = JSON.parse(JSON.stringify(state));
             clearPendingChange();
             syncPending = false;
             syncConflict = false;
@@ -3767,6 +3837,11 @@
         document.querySelectorAll(".page").forEach(function (el) { el.classList.toggle("hidden", el.id !== "page-" + page); });
         document.querySelectorAll(".nav button").forEach(function (el) { el.classList.toggle("active", el.dataset.page === page); });
         document.getElementById("top-title").textContent = pageNames[page];
+        if (page === "management") {
+          renderRecycleBin();
+          loadHistoryPanel();
+          loadSnapshotPanel();
+        }
       }
       function field(label, name, input, full, hint) {
         return '<div class="field ' + (full ? "full" : "") + '"><label for="field-' + name + '">' + label + "</label>" + input.replace(' id="', ' id="field-' + name + '"') + (hint ? '<p class="hint">' + hint + "</p>" : "") + "</div>";
