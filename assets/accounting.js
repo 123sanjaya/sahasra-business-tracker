@@ -147,9 +147,9 @@
         };
       })
       : [];
-    if (!openingPosition || !Array.isArray(purchases)) return sources;
+    if (!Array.isArray(purchases)) return sources;
     purchases.forEach(function (purchase) {
-      if (purchase.mode !== "bulk" || !purchase.date || purchase.date < openingPosition.date) return;
+      if (purchase.mode !== "bulk" || !purchase.date || (openingPosition && openingPosition.date && purchase.date < openingPosition.date)) return;
       var supplier = String(purchase.supplierName || "").trim();
       var totalAmount = amount(purchase.totalCost);
       var paidAtPurchase = purchaseCashPaid(purchase);
@@ -216,7 +216,6 @@
 
   function validSupplierPayments(payments, openingPosition, purchases) {
     if (!Array.isArray(payments)) return false;
-    if (!openingPosition) return payments.length === 0;
     var sources = supplierPayableSources(openingPosition, purchases);
     var payableByKey = Object.create(null);
     sources.forEach(function (source) { payableByKey[source.type + ":" + source.id] = source; });
@@ -231,7 +230,7 @@
       if (!payment || typeof payment.id !== "string" || !payment.id || ids.has(payment.id) ||
         (typeof payment.payableType !== "undefined" && payment.payableType !== "opening" && payment.payableType !== "purchase") ||
         !paymentDate || !Number.isFinite(paymentDate.getTime()) || paymentDate.toISOString().slice(0, 10) !== payment.date ||
-        payment.date < openingPosition.date || (payable && payable.type === "purchase" && payment.date < payable.date) ||
+        (openingPosition && openingPosition.date && payment.date < openingPosition.date) || (payable && payable.type === "purchase" && payment.date < payable.date) ||
         !payable || !Number.isFinite(Number(payment.amount)) || Number(payment.amount) <= 0 ||
         (payment.method !== "cash" && payment.method !== "bank") ||
         (typeof payment.note !== "undefined" && (typeof payment.note !== "string" || payment.note.length > 100))) return false;

@@ -5643,8 +5643,8 @@
               if (dueTotal > 0.005) {
                 var activeCutoverDate = state.openingPosition && state.openingPosition.date <= today() ? state.openingPosition.date : "";
                 if (!supplierName) return showError("ණයට ගන්නා තොගයට Supplier නම අනිවාර්යයි.");
-                if (!activeCutoverDate || dateVal < activeCutoverDate || dateVal > today()) {
-                  return showError("Supplier ණයට තොග ගනුදෙනු සටහන් කළ හැක්කේ cutover දිනයෙන් පසු අද දිනය දක්වා පමණයි.");
+                if ((activeCutoverDate && dateVal < activeCutoverDate) || dateVal > today()) {
+                  return showError("Supplier ණයට තොග ගනුදෙනු සටහන් කළ හැක්කේ " + (activeCutoverDate ? "cutover දිනයෙන් පසු " : "") + "අද දිනය දක්වා පමණයි.");
                 }
               }
 
