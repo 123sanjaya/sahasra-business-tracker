@@ -4106,10 +4106,6 @@
           if (!newProd || !Number.isInteger(newQty) || newQty <= 0 || !Number.isFinite(newTotal) || newTotal <= 0) {
             return showError("වර්ගය, packet ගණන සහ මුළු මුදල නිවැරදිව ඇතුළත් කරන්න.");
           }
-          var available = newProd.stock + (oldProd && oldProd.id === newProd.id ? sale.quantity : 0);
-          if (newQty > available) {
-            return showError("ප්‍රමාණවත් තොග නැත (උපරිම " + available + " packet).");
-          }
           var newPayMode = form.elements.paymentMode.value;
           var newPaid = newPayMode === "cash" ? newTotal : Number(form.elements.paidAmount.value || 0);
           if (!Number.isFinite(newPaid) || newPaid < 0 || newPaid > newTotal) {
@@ -4364,14 +4360,6 @@
                 return showError("Return වර්ග සහ ප්‍රමාණ නිවැරදිව ඇතුළත් කරන්න.");
               }
               returnItems.push({ product: rProd, packs: rPacks, total: rPacks * rProd.price, restock: restock });
-            }
-          }
-
-          for (var pidKey in demandByProduct) {
-            var prod = state.products.find(function (p) { return p.id === pidKey; });
-            var restockBonus = returnItems.reduce(function (s, ri) { return (ri.restock && ri.product.id === pidKey) ? s + ri.packs : s; }, 0);
-            if (demandByProduct[pidKey] > prod.stock + restockBonus) {
-              return showError(prod.name + " සඳහා ප්‍රමාණවත් තොග නැත (ඉතිරි " + prod.stock + " packet).");
             }
           }
 
@@ -4634,7 +4622,6 @@
             if (!product || !Number.isInteger(rawQty) || rawQty <= 0 || !Number.isInteger(packs) || packs <= 0) {
               return showError("අලුත් බිලේ වර්ගය සහ ප්‍රමාණය පරීක්ෂා කරන්න.");
             }
-            if (packs > product.stock) return showError("ප්‍රමාණවත් තොග නැත. දැනට ඇති තොගය packet " + product.stock + " යි.");
             var newTotal = packs * product.price;
             var newPayMode = form.elements.newPaymentMode.value;
             var newPaid = newPayMode === "cash" ? newTotal : Number(form.elements.newPaidAmount.value || 0);

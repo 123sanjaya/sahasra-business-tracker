@@ -266,7 +266,7 @@
       if (typeof product.name !== "string" || !product.name.trim() || product.name.length > 80) return false;
       if (!Number.isFinite(Number(product.packGrams)) || Number(product.packGrams) <= 0) return false;
       if (!nonNegativeNumber(product.price) || !nonNegativeNumber(product.unitCost)) return false;
-      if (!Number.isInteger(Number(product.stock)) || Number(product.stock) < 0) return false;
+      if (!Number.isInteger(Number(product.stock))) return false;
       if (!nonNegativeNumber(product.rawStockKg) || !nonNegativeNumber(product.rawStockValue)) return false;
       if (typeof product.setSize !== "undefined" && product.setSize !== 10 && product.setSize !== 20) return false;
       if (typeof product.source !== "undefined" && product.source !== "bulk" && product.source !== "homemade") return false;
