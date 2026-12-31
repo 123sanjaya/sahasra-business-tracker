@@ -291,6 +291,7 @@
       if (typeof sale.unitPrice !== "undefined" && !nonNegativeNumber(sale.unitPrice)) return false;
       if (typeof sale.cost !== "undefined" && !nonNegativeNumber(sale.cost)) return false;
       if (!shortText(sale.shop, 80)) return false;
+      if (typeof sale.repName !== "undefined" && !shortText(sale.repName, 60)) return false;
       if (typeof sale.productId !== "undefined" && sale.productId !== null && typeof sale.productId !== "string") return false;
       if (typeof sale.deliveryId !== "undefined" && sale.deliveryId !== null && typeof sale.deliveryId !== "string") return false;
       return true;
@@ -423,6 +424,24 @@
     });
   }
 
+  function validCheques(cheques) {
+    if (!Array.isArray(cheques)) return false;
+    var ids = new Set();
+    return cheques.every(function (cheque) {
+      if (!cheque || typeof cheque !== "object" || Array.isArray(cheque)) return false;
+      if (typeof cheque.id !== "string" || !cheque.id || ids.has(cheque.id)) return false;
+      ids.add(cheque.id);
+      if (cheque.direction !== "received" && cheque.direction !== "issued") return false;
+      if (!shortText(cheque.party, 80) || !String(cheque.party || "").trim()) return false;
+      if (!shortText(cheque.bank || "", 60) || !shortText(cheque.chequeNo || "", 40) || !shortText(cheque.note || "", 180)) return false;
+      if (!nonNegativeNumber(cheque.amount) || Number(cheque.amount) <= 0) return false;
+      if (!isValidDateString(cheque.dueDate)) return false;
+      if (typeof cheque.issueDate !== "undefined" && cheque.issueDate && !isValidDateString(cheque.issueDate)) return false;
+      if (cheque.status !== "pending" && cheque.status !== "cleared" && cheque.status !== "bounced") return false;
+      return true;
+    });
+  }
+
   function validLedgerState(state) {
     if (!state || typeof state !== "object" || Array.isArray(state)) return false;
     return validProducts(state.products) &&
@@ -434,7 +453,8 @@
       validShopMeta(state.shopMeta) &&
       (typeof state.returns === "undefined" || validReturns(state.returns)) &&
       (typeof state.deliveries === "undefined" || validDeliveries(state.deliveries, state.sales)) &&
-      (typeof state.vanLoads === "undefined" || validVanLoads(state.vanLoads));
+      (typeof state.vanLoads === "undefined" || validVanLoads(state.vanLoads)) &&
+      (typeof state.cheques === "undefined" || validCheques(state.cheques));
   }
 
   function baseProductName(name) {

@@ -1883,6 +1883,30 @@
             </div>
             <div class="table-wrap" id="recent-transactions"></div>
           </section>
+          <div class="two-col" style="margin-top:16px">
+            <section class="panel" id="rep-performance-panel">
+              <div class="panel-heading">
+                <div>
+                  <h3>Rep අනුව විකුණුම් හා Commission</h3>
+                  <p>තෝරාගත් මාසයේ එක් එක් Rep ගේ විකුණුම්</p>
+                </div>
+                <div style="display:flex;align-items:center;gap:6px;font-size:12px">
+                  <label for="rep-commission-pct" class="muted">Commission %</label>
+                  <input id="rep-commission-pct" type="number" min="0" max="100" step="0.5" value="0" style="width:68px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;text-align:right">
+                </div>
+              </div>
+              <div class="table-wrap" id="rep-performance-table"></div>
+            </section>
+            <section class="panel" id="item-velocity-panel">
+              <div class="panel-heading">
+                <div>
+                  <h3>වැඩිපුරම යන Items &amp; තොග Alert</h3>
+                  <p>තෝරාගත් මාසයේ විකුණුම් වේගය සහ අඩු තොග</p>
+                </div>
+              </div>
+              <div class="table-wrap" id="item-velocity-table"></div>
+            </section>
+          </div>
           <details class="panel" style="margin-top:17px">
             <summary>මාසයේ තොග හා ලාභ ගණනය — විස්තර බලන්න</summary>
             <div id="inventory-reconciliation" style="margin-top:14px"></div>
@@ -1984,6 +2008,16 @@
               </div>
             </div>
             <div id="collections-table" class="table-wrap"></div>
+          </section>
+          <section class="panel" id="cheques-panel" style="margin-top:16px">
+            <div class="panel-heading">
+              <div>
+                <h3>චෙක්පත් (Cheques / PDC)</h3>
+                <p>කඩවලින් ලැබුණු හෝ Supplier ලට දුන් පෝස්ට්-ඩේටඩ් චෙක්පත්</p>
+              </div>
+              <button class="button secondary small" type="button" data-action="cheque">＋ චෙක්පතක් එක් කරන්න</button>
+            </div>
+            <div id="cheques-table" class="table-wrap"></div>
           </section>
         </section>
         <section id="page-stock" class="page hidden">
@@ -3762,14 +3796,147 @@
         renderVanLoads();
         renderSales();
         renderReturns();
+        renderCheques();
         renderStock();
         renderProcessing();
         renderPurchases();
         renderExpenses();
         renderProducts();
         renderRecent();
+        renderRepPerformance();
+        renderItemVelocity();
         renderManagement();
         document.getElementById("top-title").textContent = pageNames[currentPage];
+      }
+      function renderRepPerformance() {
+        var el = document.getElementById("rep-performance-table");
+        if (!el) return;
+        var pctInput = document.getElementById("rep-commission-pct");
+        var pct = Number(state.repCommissionPct);
+        if (!Number.isFinite(pct) || pct < 0) pct = 0;
+        if (pctInput && document.activeElement !== pctInput) pctInput.value = pct;
+        var sales = selected(state.sales).filter(function (s) { return !isOpeningBalanceSale(s); });
+        var byRep = Object.create(null);
+        sales.forEach(function (s) {
+          var rep = String(s.repName || "Owner / සඳහන් නැත").trim();
+          if (!byRep[rep]) byRep[rep] = { rep: rep, packs: 0, total: 0, cash: 0, credit: 0 };
+          var row = byRep[rep];
+          row.packs += Number(s.quantity) || 0;
+          row.total += Number(s.total) || 0;
+          if (s.paymentMode === "cash") row.cash += Number(s.total) || 0;
+          else {
+            row.cash += Number(s.paidAmount) || 0;
+            row.credit += Math.max(0, (Number(s.total) || 0) - (Number(s.paidAmount) || 0));
+          }
+        });
+        var rows = Object.keys(byRep).map(function (k) { return byRep[k]; })
+          .sort(function (a, b) { return b.total - a.total; })
+          .map(function (r) {
+            var comm = (r.total * pct) / 100;
+            return "<tr><td class=\"product-name\">" + esc(r.rep) + "</td><td>" + r.packs + "</td><td><strong>" + money(r.total) + "</strong></td><td>" + money(r.cash) + "</td><td>" + money(r.credit) + "</td><td><strong>" + money(comm) + "</strong></td></tr>";
+          });
+        el.innerHTML = table(["Rep", "Packet", "මුළු විකුණුම", "Cash", "ණය", "Commission"], rows, "මේ මාසයේ විකුණුම් නැත.");
+      }
+      function renderItemVelocity() {
+        var el = document.getElementById("item-velocity-table");
+        if (!el) return;
+        var sales = selected(state.sales).filter(function (s) { return !isOpeningBalanceSale(s); });
+        var soldByProd = Object.create(null);
+        var revByProd = Object.create(null);
+        sales.forEach(function (s) {
+          soldByProd[s.productId] = (soldByProd[s.productId] || 0) + (Number(s.quantity) || 0);
+          revByProd[s.productId] = (revByProd[s.productId] || 0) + (Number(s.total) || 0);
+        });
+        var ranked = state.products.slice().sort(function (a, b) {
+          return (soldByProd[b.id] || 0) - (soldByProd[a.id] || 0);
+        });
+        var rows = ranked.map(function (p, idx) {
+          var sold = soldByProd[p.id] || 0;
+          var rev = revByProd[p.id] || 0;
+          var badges = [];
+          if (idx < 3 && sold > 0) badges.push('<span class="badge">Fast</span>');
+          else if (sold === 0) badges.push('<span class="badge" style="background:#f3f4f6;color:#4b5563">Slow / 0</span>');
+          if ((Number(p.stock) || 0) <= 10) badges.push('<span class="badge" style="background:#fee2e2;color:#b91c1c">Low Stock</span>');
+          if ((Number(p.rawStockKg) || 0) > 0 && Number(p.rawStockKg) <= 5) badges.push('<span class="badge orange">අමු kg අඩුයි</span>');
+          return "<tr><td class=\"product-name\">" + esc(p.name) + "</td><td><strong>" + sold + "</strong></td><td>" + money(rev) + "</td><td class=\"" + (p.stock <= 10 ? "stock-low" : "") + "\">" + formatCardCount(p.stock, p.setSize) + "</td><td>" + (badges.join(" ") || "—") + "</td></tr>";
+        });
+        el.innerHTML = table(["වර්ගය", "විකුණු Packet", "ආදායම", "ඉතිරි තොගය", "තත්ත්වය"], rows, "වර්ග නැත.");
+      }
+      function renderCheques() {
+        var el = document.getElementById("cheques-table");
+        if (!el) return;
+        var todayStr = today();
+        var list = (state.cheques || []).slice().sort(function (a, b) {
+          if (a.status === "pending" && b.status !== "pending") return -1;
+          if (a.status !== "pending" && b.status === "pending") return 1;
+          return a.dueDate.localeCompare(b.dueDate);
+        });
+        var rows = list.map(function (c) {
+          var dirLabel = c.direction === "issued" ? "දුන් චෙක් (Supplier)" : "ලැබුණු චෙක් (කඩේ)";
+          var statusBadge = c.status === "cleared"
+            ? '<span class="badge">Pass විය</span>'
+            : (c.status === "bounced"
+              ? '<span class="badge" style="background:#fee2e2;color:#b91c1c">Return / Bounced</span>'
+              : (c.dueDate <= todayStr
+                ? '<span class="badge" style="background:#fee2e2;color:#b91c1c">අද / පසු වූ දිනය</span>'
+                : (daysBetween(todayStr, c.dueDate) <= 3
+                  ? '<span class="badge orange">ළඟදීම (' + c.dueDate + ')</span>'
+                  : '<span class="badge orange">Pending</span>')));
+          var actions = c.status === "pending"
+            ? ('<button class="button secondary small" type="button" data-cheque-status="cleared" data-cheque-id="' + esc(c.id) + '">✓ Pass</button> <button class="button secondary small" type="button" style="color:var(--red)" data-cheque-status="bounced" data-cheque-id="' + esc(c.id) + '">Return</button> ')
+            : "";
+          actions += '<button class="button secondary small" type="button" style="color:var(--red)" data-delete-cheque="' + esc(c.id) + '">මකන්න</button>';
+          return "<tr><td>" + esc(c.dueDate) + "</td><td><span class=\"badge " + (c.direction === "issued" ? "orange" : "") + "\">" + dirLabel + "</span></td><td class=\"product-name\">" + esc(c.party) + "</td><td>" + esc((c.bank || "—") + (c.chequeNo ? " · #" + c.chequeNo : "")) + "</td><td><strong>" + money(c.amount) + "</strong></td><td>" + statusBadge + "</td><td>" + actions + "</td></tr>";
+        });
+        el.innerHTML = table(["බැංකු දිනය", "වර්ගය", "පාර්ශවය", "බැංකුව / අංකය", "මුදල", "තත්ත්වය", ""], rows, "චෙක්පත් සටහන් නැත.");
+      }
+      function openChequeForm() {
+        var shopOpts = knownShops().map(function (s) { return '<option value="' + esc(s) + '">'; }).join("");
+        var body = formShell(
+          field("වර්ගය", "direction", '<select name="direction"><option value="received">කඩෙන් ලැබුණු චෙක්පතක්</option><option value="issued">Supplier ට දුන් චෙක්පතක්</option></select>') +
+          field("බැංකු දිනය (Due Date)", "dueDate", '<input required type="date" name="dueDate" value="' + today() + '">') +
+          field("කඩේ / Supplier නම", "party", '<input required maxlength="80" name="party" list="cheque-party-list" placeholder="නම">', true) +
+          field("මුදල (Rs)", "amount", '<input required type="number" min="0.01" step="0.01" name="amount">') +
+          field("බැංකුව", "bank", '<input maxlength="60" name="bank" placeholder="උදා: BOC / Sampath">') +
+          field("චෙක් අංකය", "chequeNo", '<input maxlength="40" name="chequeNo" placeholder="123456">') +
+          field("සටහන", "note", '<input maxlength="180" name="note">', true)
+        ) + '<datalist id="cheque-party-list">' + shopOpts + "</datalist>";
+        openModal("චෙක්පතක් සටහන් කරන්න (PDC)", body);
+        var form = document.getElementById("entry-form");
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          var party = form.elements.party.value.trim();
+          var amt = Number(form.elements.amount.value);
+          if (!party || !Number.isFinite(amt) || amt <= 0) return showError("නම සහ නිවැරදි මුදල ඇතුළත් කරන්න.");
+          if (!Array.isArray(state.cheques)) state.cheques = [];
+          state.cheques.push({
+            id: id(),
+            direction: form.elements.direction.value,
+            party: party,
+            bank: form.elements.bank.value.trim(),
+            chequeNo: form.elements.chequeNo.value.trim(),
+            amount: amt,
+            issueDate: today(),
+            dueDate: form.elements.dueDate.value,
+            status: "pending",
+            note: form.elements.note.value.trim()
+          });
+          saveState(); closeModal(); render(); notify("චෙක්පත සටහන් කළා.");
+        });
+      }
+      function setChequeStatus(chequeId, status) {
+        var c = (state.cheques || []).find(function (item) { return item.id === chequeId; });
+        if (!c) return;
+        c.status = status;
+        saveState(); render(); notify(status === "cleared" ? "චෙක්පත Pass වූ ලෙස සටහන් කළා." : "චෙක්පත Return වූ ලෙස සටහන් කළා.");
+      }
+      function deleteCheque(chequeId) {
+        if (!Array.isArray(state.cheques)) return;
+        var idx = state.cheques.findIndex(function (item) { return item.id === chequeId; });
+        if (idx === -1) return;
+        if (!window.confirm("මෙම චෙක්පත් සටහන මකා දමන්නද?")) return;
+        state.cheques.splice(idx, 1);
+        saveState(); render(); notify("චෙක්පත් සටහන මකා දැමුවා.");
       }
       function renderManagement() {
         var description = document.getElementById("account-description");
@@ -4716,6 +4883,7 @@
               cost: item.packs * item.product.unitCost,
               paymentMode: isFull ? "cash" : "credit",
               shop: shopName,
+              repName: currentUser ? currentUser.username : "Owner",
               paidAmount: isFull ? item.netTotal : Number(apply.toFixed(2))
             });
             item.product.stock -= item.packs;
@@ -6947,10 +7115,15 @@
         if (settleVanBtn) { openVanSettleForm(settleVanBtn.dataset.settleVanLoad); return; }
         var deleteVanBtn = event.target.closest("[data-delete-van-load]");
         if (deleteVanBtn) { deleteVanLoad(deleteVanBtn.dataset.deleteVanLoad); return; }
+        var chequeStatusBtn = event.target.closest("[data-cheque-status]");
+        if (chequeStatusBtn) { setChequeStatus(chequeStatusBtn.dataset.chequeId, chequeStatusBtn.dataset.chequeStatus); return; }
+        var deleteChequeBtn = event.target.closest("[data-delete-cheque]");
+        if (deleteChequeBtn) { deleteCheque(deleteChequeBtn.dataset.deleteCheque); return; }
         var action = event.target.closest("[data-action]");
         if (!action) return;
         if (action.dataset.action === "sale") openSaleForm();
         if (action.dataset.action === "van-load") openVanLoadForm();
+        if (action.dataset.action === "cheque") openChequeForm();
         if (action.dataset.action === "collection") openCollectionForm(action.dataset.saleId);
         if (action.dataset.action === "supplier-payment") openSupplierPaymentForm(action.dataset.payableId, action.dataset.payableType);
         if (action.dataset.action === "add-shop") openAddShopForm();
@@ -7046,6 +7219,12 @@
       });
       document.getElementById("month-filter").addEventListener("change", function (event) { monthFilter = event.target.value; render(); });
       document.getElementById("shop-route-filter").addEventListener("change", function () { renderShops(); });
+      document.getElementById("rep-commission-pct").addEventListener("change", function (event) {
+        var val = Number(event.target.value);
+        state.repCommissionPct = Number.isFinite(val) && val >= 0 ? val : 0;
+        saveState();
+        renderRepPerformance();
+      });
       document.getElementById("yield-product").addEventListener("change", renderKgEstimate);
       document.getElementById("yield-kilos").addEventListener("input", renderKgEstimate);
       document.getElementById("capital-form").addEventListener("submit", function (event) {
