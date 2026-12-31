@@ -3204,8 +3204,10 @@
             var prodChips = sortedProdIds.map(function (pid) {
               var item = d.byProd[pid];
               var prod = state.products.find(function (p) { return p.id === pid; });
-              var setSize = prod ? prod.setSize : 10;
-              return '<span class="badge" style="margin:2px 4px 2px 0"><strong>' + esc(productName(pid)) + '</strong>: ' + formatCardCount(item.packs, setSize) + ' (' + money(item.total) + ')</span>';
+              var setSize = prod ? (prod.setSize === 20 ? 20 : 10) : 10;
+              var cards = item.packs / setSize;
+              var cardStr = Number.isInteger(cards) ? cards : cards.toFixed(1);
+              return '<span class="badge" style="margin:2px 4px 2px 0"><strong>' + esc(productName(pid)) + '</strong>: <strong>card ' + cardStr + '</strong> (' + item.packs + ' packet · ' + money(item.total) + ')</span>';
             }).join("");
             var profitTd = staff ? "" : '<td class="' + (d.totalAmt - d.totalCost < 0 ? "profit-negative" : "profit-positive") + '">' + money(d.totalAmt - d.totalCost) + "</td>";
             return "<tr><td><strong>" + esc(d.date) + "</strong></td><td style=\"white-space:normal;line-height:1.8\">" + prodChips + "</td><td><strong>" + d.totalPacks + "</strong></td><td><strong>" + money(d.totalAmt) + "</strong></td>" + profitTd + "</tr>";
