@@ -364,6 +364,16 @@
     return shops.every(function (name) { return typeof name === "string" && name.length <= 80; });
   }
 
+  function validShopMeta(shopMeta) {
+    if (typeof shopMeta === "undefined" || shopMeta === null) return true;
+    if (typeof shopMeta !== "object" || Array.isArray(shopMeta)) return false;
+    return Object.keys(shopMeta).every(function (name) {
+      var meta = shopMeta[name];
+      if (!meta || typeof meta !== "object" || Array.isArray(meta)) return false;
+      return shortText(meta.route || "", 60) && shortText(meta.phone || "", 25);
+    });
+  }
+
   function validDeliveries(deliveries, sales) {
     if (!Array.isArray(deliveries)) return false;
     var ids = new Set();
@@ -398,6 +408,7 @@
       validCollections(state.collections) &&
       validMonthlySummaries(state.monthlySummaries) &&
       validShopNames(state.shops) &&
+      validShopMeta(state.shopMeta) &&
       (typeof state.returns === "undefined" || validReturns(state.returns)) &&
       (typeof state.deliveries === "undefined" || validDeliveries(state.deliveries, state.sales));
   }
