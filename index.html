@@ -1970,9 +1970,13 @@
                 <p>තෝරාගත් මාසය හෝ නිශ්චිත දිනය අනුව බලන්න</p>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                <select id="sales-product-filter" aria-label="වර්ගය අනුව පෙරන්න" style="min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:12px;background:#fff">
+                  <option value="">සියලුම වර්ග</option>
+                </select>
                 <input id="sales-date-filter" type="date" aria-label="දිනය අනුව විකුණුම් පෙරන්න" style="min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:12px;background:#fff">
                 <button class="button secondary small" type="button" data-date-quick="sales-today">අද</button>
                 <button class="button secondary small" type="button" data-date-quick="sales-clear">මුළු මාසය</button>
+                <button class="button secondary small" type="button" id="sales-view-toggle">📊 දිනය × වර්ග අනුව</button>
               </div>
             </div>
             <div id="sales-date-summary" style="margin-bottom:10px"></div>
@@ -2083,9 +2087,13 @@
                 <p>තෝරාගත් මාසය හෝ නිශ්චිත දිනය අනුව තොග මිලදී ගැනීම්</p>
               </div>
               <div style="display:flex;gap:6px;flex-wrap:wrap;align-items:center">
+                <select id="purchases-product-filter" aria-label="වර්ගය අනුව මිලදී ගැනීම් පෙරන්න" style="min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:12px;background:#fff">
+                  <option value="">සියලුම වර්ග</option>
+                </select>
                 <input id="purchases-date-filter" type="date" aria-label="දිනය අනුව මිලදී ගැනීම් පෙරන්න" style="min-height:36px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;font-size:12px;background:#fff">
                 <button class="button secondary small" type="button" data-date-quick="purchases-today">අද</button>
                 <button class="button secondary small" type="button" data-date-quick="purchases-clear">මුළු මාසය</button>
+                <button class="button secondary small" type="button" id="purchases-view-toggle">📊 දිනය × වර්ග අනුව</button>
               </div>
             </div>
             <div id="purchases-date-summary" style="margin-bottom:10px"></div>
@@ -3109,23 +3117,37 @@
         if (!rows.length) return '<div class="empty">' + emptyText + "</div>";
         return "<table><thead><tr>" + headers.map(function (h) { return "<th>" + h + "</th>"; }).join("") + "</tr></thead><tbody>" + rows.join("") + "</tbody></table>";
       }
+      var salesViewByDateProduct = false;
+      var purchasesViewByDateProduct = false;
       function renderSales() {
         var staff = isStaffUser();
+        var salesProdEl = document.getElementById("sales-product-filter");
+        var salesProdFilter = salesProdEl ? salesProdEl.value : "";
+        if (salesProdEl) {
+          var sortedProds = state.products.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
+          salesProdEl.innerHTML = '<option value="">සියලුම වර්ග</option>' +
+            sortedProds.map(function (p) { return '<option value="' + esc(p.id) + '">' + esc(p.name) + "</option>"; }).join("");
+          if (salesProdFilter && sortedProds.some(function (p) { return p.id === salesProdFilter; })) salesProdEl.value = salesProdFilter;
+          else salesProdFilter = "";
+        }
         var salesDateEl = document.getElementById("sales-date-filter");
         var salesDateFilter = salesDateEl ? salesDateEl.value : "";
         var salesSource = salesDateFilter
           ? state.sales.filter(function (sale) { return sale.date === salesDateFilter; })
           : selected(state.sales);
-        var sales = salesSource.filter(function (sale) { return !isOpeningBalanceSale(sale); }).slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
+        var sales = salesSource.filter(function (sale) {
+          return !isOpeningBalanceSale(sale) && (!salesProdFilter || sale.productId === salesProdFilter);
+        }).slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
         var salesDateSumEl = document.getElementById("sales-date-summary");
         if (salesDateSumEl) {
-          if (salesDateFilter) {
+          if (salesDateFilter || salesProdFilter) {
             var dayPacks = sales.reduce(function (n, s) { return n + (Number(s.quantity) || 0); }, 0);
             var dayTotal = sales.reduce(function (n, s) { return n + (Number(s.total) || 0); }, 0);
             var dayPaid = sales.reduce(function (n, s) { return n + (s.paymentMode === "cash" ? (Number(s.total) || 0) : (Number(s.paidAmount) || 0)); }, 0);
             var dayCredit = Math.max(0, dayTotal - dayPaid);
             salesDateSumEl.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-              '<span class="badge">' + esc(salesDateFilter) + ' දිනය</span>' +
+              (salesDateFilter ? '<span class="badge">' + esc(salesDateFilter) + ' දිනය</span>' : '') +
+              (salesProdFilter ? '<span class="badge">' + esc(productName(salesProdFilter)) + '</span>' : '') +
               '<span class="badge">Packet: ' + dayPacks + '</span>' +
               '<span class="badge">මුළු විකුණුම: ' + money(dayTotal) + '</span>' +
               '<span class="badge">මුදල්: ' + money(dayPaid) + '</span>' +
@@ -3135,6 +3157,40 @@
             salesDateSumEl.innerHTML = "";
           }
         }
+        var toggleBtn = document.getElementById("sales-view-toggle");
+        if (toggleBtn) toggleBtn.textContent = salesViewByDateProduct ? "📋 බිල් අනුව බලන්න" : "📊 දිනය × වර්ග අනුව";
+        if (salesViewByDateProduct) {
+          var byDate = [];
+          var dateMap = Object.create(null);
+          sales.forEach(function (s) {
+            if (!dateMap[s.date]) {
+              dateMap[s.date] = { date: s.date, totalPacks: 0, totalAmt: 0, totalCost: 0, byProd: Object.create(null) };
+              byDate.push(dateMap[s.date]);
+            }
+            var d = dateMap[s.date];
+            var q = Number(s.quantity) || 0;
+            d.totalPacks += q;
+            d.totalAmt += Number(s.total) || 0;
+            d.totalCost += Number(s.cost) || 0;
+            if (!d.byProd[s.productId]) d.byProd[s.productId] = { productId: s.productId, packs: 0, total: 0 };
+            d.byProd[s.productId].packs += q;
+            d.byProd[s.productId].total += Number(s.total) || 0;
+          });
+          var dpRows = byDate.map(function (d) {
+            var prodChips = Object.keys(d.byProd).map(function (pid) {
+              var item = d.byProd[pid];
+              var prod = state.products.find(function (p) { return p.id === pid; });
+              var setSize = prod ? prod.setSize : 10;
+              return '<span class="badge" style="margin:2px 4px 2px 0"><strong>' + esc(productName(pid)) + '</strong>: ' + formatCardCount(item.packs, setSize) + ' (' + money(item.total) + ')</span>';
+            }).join("");
+            var profitTd = staff ? "" : '<td class="' + (d.totalAmt - d.totalCost < 0 ? "profit-negative" : "profit-positive") + '">' + money(d.totalAmt - d.totalCost) + "</td>";
+            return "<tr><td><strong>" + esc(d.date) + "</strong></td><td style=\"white-space:normal;line-height:1.8\">" + prodChips + "</td><td><strong>" + d.totalPacks + "</strong></td><td><strong>" + money(d.totalAmt) + "</strong></td>" + profitTd + "</tr>";
+          });
+          var dpHeaders = staff
+            ? ["දිනය", "වර්ගය අනුව විකුණුම් (Card / Packet)", "මුළු Packet", "මුළු විකුණුම"]
+            : ["දිනය", "වර්ගය අනුව විකුණුම් (Card / Packet)", "මුළු Packet", "මුළු විකුණුම", "ඇස්ත. ලාභය"];
+          document.getElementById("sales-table").innerHTML = table(dpHeaders, dpRows, "තෝරාගත් පෙරහන සඳහා විකුණුම් නැත.");
+        } else {
         var groups = [];
         var groupMap = Object.create(null);
         sales.forEach(function (s) {
@@ -3180,6 +3236,7 @@
           ? ["දිනය", "කඩ", "වර්ගය", "packet", "ගෙවීම", "කඩවලට දුන් විකුණුම", ""]
           : ["දිනය", "කඩ", "වර්ගය", "packet", "ගෙවීම", "කඩවලට දුන් විකුණුම", "ඇස්ත. ලාභය", ""];
         document.getElementById("sales-table").innerHTML = table(salesHeaders, saleRows, "මෙම මාසයේ විකුණුම් සටහන් නැත.");
+        }
         var outstandingMap = Object.create(null);
         var outstandingGroups = [];
         var receivableCutover = state.openingPosition && String(state.openingPosition.date || "").slice(0, 7) <= monthFilter
@@ -3515,19 +3572,32 @@
         });
         document.getElementById("supplier-payments-table").innerHTML = table(["දිනය", "Supplier", "ගෙවූ මුදල", "ක්‍රමය", "සටහන", ""], supplierPaymentRows, "මෙම මාසයේ supplier ගෙවීම් නැත.");
 
+        var pProdEl = document.getElementById("purchases-product-filter");
+        var pProdFilter = pProdEl ? pProdEl.value : "";
+        if (pProdEl) {
+          var baseNames = Array.from(new Set(state.products.map(function (p) { return baseProductName(p.name); }))).sort(function (a, b) { return a.localeCompare(b); });
+          pProdEl.innerHTML = '<option value="">සියලුම වර්ග</option>' +
+            baseNames.map(function (b) { return '<option value="' + esc(b) + '">' + esc(b) + "</option>"; }).join("");
+          if (pProdFilter && baseNames.indexOf(pProdFilter) !== -1) pProdEl.value = pProdFilter;
+          else pProdFilter = "";
+        }
         var pDateEl = document.getElementById("purchases-date-filter");
         var pDateFilter = pDateEl ? pDateEl.value : "";
         var pSource = pDateFilter
           ? state.purchases.filter(function (p) { return p.date === pDateFilter; })
           : selected(state.purchases);
-        var purchases = pSource.filter(function (p) { return p.mode !== "processing" && p.mode !== "adjustment"; }).slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
+        var purchases = pSource.filter(function (p) {
+          return p.mode !== "processing" && p.mode !== "adjustment" &&
+            (!pProdFilter || baseProductName(productName(p.productId)) === pProdFilter);
+        }).slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
         var pDateSumEl = document.getElementById("purchases-date-summary");
         if (pDateSumEl) {
-          if (pDateFilter) {
+          if (pDateFilter || pProdFilter) {
             var dayKg = purchases.reduce(function (n, p) { return n + (p.mode === "bulk" ? (Number(p.kilos) || 0) : 0); }, 0);
             var dayCost = purchases.reduce(function (n, p) { return n + (Number(p.totalCost) || 0); }, 0);
             pDateSumEl.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
-              '<span class="badge">' + esc(pDateFilter) + ' දිනය</span>' +
+              (pDateFilter ? '<span class="badge">' + esc(pDateFilter) + ' දිනය</span>' : '') +
+              (pProdFilter ? '<span class="badge">' + esc(pProdFilter) + '</span>' : '') +
               '<span class="badge">මුළු බර: ' + dayKg.toFixed(2) + ' kg</span>' +
               '<span class="badge">මුළු පිරිවැය: ' + money(dayCost) + '</span>' +
               '<span class="badge">බිල් ගණන: ' + purchases.length + '</span>' +
@@ -3535,6 +3605,37 @@
           } else {
             pDateSumEl.innerHTML = "";
           }
+        }
+        var pToggleBtn = document.getElementById("purchases-view-toggle");
+        if (pToggleBtn) pToggleBtn.textContent = purchasesViewByDateProduct ? "📋 බිල් අනුව බලන්න" : "📊 දිනය × වර්ග අනුව";
+        if (purchasesViewByDateProduct) {
+          var pByDate = [];
+          var pDateMap = Object.create(null);
+          purchases.forEach(function (p) {
+            if (!pDateMap[p.date]) {
+              pDateMap[p.date] = { date: p.date, totalKg: 0, totalCost: 0, byBase: Object.create(null) };
+              pByDate.push(pDateMap[p.date]);
+            }
+            var d = pDateMap[p.date];
+            var bName = p.mode === "bulk" ? baseProductName(productName(p.productId)) : productName(p.productId);
+            var kg = p.mode === "bulk" ? (Number(p.kilos) || 0) : 0;
+            d.totalKg += kg;
+            d.totalCost += Number(p.totalCost) || 0;
+            if (!d.byBase[bName]) d.byBase[bName] = { name: bName, kg: 0, packs: 0, cost: 0 };
+            d.byBase[bName].kg += kg;
+            d.byBase[bName].packs += Number(p.packs) || 0;
+            d.byBase[bName].cost += Number(p.totalCost) || 0;
+          });
+          var pDpRows = pByDate.map(function (d) {
+            var chips = Object.keys(d.byBase).map(function (bName) {
+              var item = d.byBase[bName];
+              var qtyLabel = item.kg > 0 ? (item.kg.toFixed(2) + " kg") : (item.packs + " packet");
+              return '<span class="badge" style="margin:2px 4px 2px 0"><strong>' + esc(bName) + '</strong>: ' + qtyLabel + ' (' + money(item.cost) + ')</span>';
+            }).join("");
+            return "<tr><td><strong>" + esc(d.date) + "</strong></td><td style=\"white-space:normal;line-height:1.8\">" + chips + "</td><td><strong>" + d.totalKg.toFixed(2) + " kg</strong></td><td><strong>" + money(d.totalCost) + "</strong></td></tr>";
+          });
+          document.getElementById("purchases-table").innerHTML = table(["දිනය", "වර්ගය අනුව මිලදී ගැනීම්", "මුළු kg", "මුළු පිරිවැය"], pDpRows, "තෝරාගත් පෙරහන සඳහා මිලදී ගැනීම් නැත.");
+          return;
         }
         document.getElementById("purchases-table").innerHTML = table(["දිනය", "වර්ගය", "මිලදී ගත් කෙනා / Supplier", "ක්‍රමය", "ප්‍රමාණය (kg / batch)", "කිලෝ මිල / Batch මුදල", "මුළු පිරිවැය", "ගෙවා ඇති", "තව ගෙවිය යුතු", ""], purchases.map(function (p) {
           var product = state.products.find(function (item) { return item.id === p.productId; });
@@ -7283,8 +7384,18 @@
       });
       document.getElementById("month-filter").addEventListener("change", function (event) { monthFilter = event.target.value; render(); });
       document.getElementById("shop-route-filter").addEventListener("change", function () { renderShops(); });
+      document.getElementById("sales-product-filter").addEventListener("change", function () { renderSales(); });
       document.getElementById("sales-date-filter").addEventListener("change", function () { renderSales(); });
+      document.getElementById("sales-view-toggle").addEventListener("click", function () {
+        salesViewByDateProduct = !salesViewByDateProduct;
+        renderSales();
+      });
+      document.getElementById("purchases-product-filter").addEventListener("change", function () { renderPurchases(); });
       document.getElementById("purchases-date-filter").addEventListener("change", function () { renderPurchases(); });
+      document.getElementById("purchases-view-toggle").addEventListener("click", function () {
+        purchasesViewByDateProduct = !purchasesViewByDateProduct;
+        renderPurchases();
+      });
       document.getElementById("rep-commission-pct").addEventListener("change", function (event) {
         var val = Number(event.target.value);
         state.repCommissionPct = Number.isFinite(val) && val >= 0 ? val : 0;
