@@ -400,6 +400,29 @@
     });
   }
 
+  function validVanLoads(vanLoads) {
+    if (!Array.isArray(vanLoads)) return false;
+    var ids = new Set();
+    return vanLoads.every(function (load) {
+      if (!load || typeof load !== "object" || Array.isArray(load)) return false;
+      if (typeof load.id !== "string" || !load.id || ids.has(load.id)) return false;
+      ids.add(load.id);
+      if (!isValidDateString(load.date)) return false;
+      if (!shortText(load.repName || "", 60) || !shortText(load.route || "", 60) || !shortText(load.note || "", 200)) return false;
+      if (load.status !== "open" && load.status !== "settled") return false;
+      if (!Array.isArray(load.items)) return false;
+      var validItems = load.items.every(function (item) {
+        return item && typeof item.productId === "string" && item.productId &&
+          nonNegativeNumber(item.issuedPacks) &&
+          (typeof item.returnedPacks === "undefined" || nonNegativeNumber(item.returnedPacks));
+      });
+      if (!validItems) return false;
+      if (typeof load.cashHandedOver !== "undefined" && !nonNegativeNumber(load.cashHandedOver)) return false;
+      if (typeof load.expectedCash !== "undefined" && !nonNegativeNumber(load.expectedCash)) return false;
+      return true;
+    });
+  }
+
   function validLedgerState(state) {
     if (!state || typeof state !== "object" || Array.isArray(state)) return false;
     return validProducts(state.products) &&
@@ -410,7 +433,8 @@
       validShopNames(state.shops) &&
       validShopMeta(state.shopMeta) &&
       (typeof state.returns === "undefined" || validReturns(state.returns)) &&
-      (typeof state.deliveries === "undefined" || validDeliveries(state.deliveries, state.sales));
+      (typeof state.deliveries === "undefined" || validDeliveries(state.deliveries, state.sales)) &&
+      (typeof state.vanLoads === "undefined" || validVanLoads(state.vanLoads));
   }
 
   function baseProductName(name) {

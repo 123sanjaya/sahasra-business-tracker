@@ -1910,10 +1910,20 @@
               <h2>විකුණුම්</h2>
               <p>කඩවලට යැවූ packet, cash සහ ණය විකුණුම් සටහන් කරන්න.</p>
             </div>
-            <div><button class="button secondary" data-page-link="credits">◷ ණය ලැයිස්තුව</button> <button
+            <div style="display:flex;gap:8px;flex-wrap:wrap"><button class="button secondary" type="button" data-action="van-load">🚚 Van Loading</button> <button class="button secondary" data-page-link="credits">◷ ණය ලැයිස්තුව</button> <button
                 class="button" data-action="sale">＋ විකුණුමක් එක් කරන්න</button></div>
           </div>
           <div class="cards" id="sales-cards"></div>
+          <section class="panel" id="van-load-panel" style="margin-bottom:16px">
+            <div class="panel-heading">
+              <div>
+                <h3>දවසේ Van Loading &amp; Day-End Settlement</h3>
+                <p>උදේට වාහනේට පටවපු තොග සහ හවසට ඉතුරු තොග / අතේ මුදල් සංසන්දනය</p>
+              </div>
+              <button class="button secondary small" type="button" data-action="van-load">＋ නව Loading එකක්</button>
+            </div>
+            <div id="van-loads-table" class="table-wrap"></div>
+          </section>
           <section class="panel" style="margin-bottom:16px">
             <div class="panel-heading">
               <div>
@@ -1942,9 +1952,10 @@
             <div class="panel-heading">
               <div>
                 <h3>ආපසු ආපු භාණ්ඩ (Returns)</h3>
-                <p>තෝරාගත් මාසයේ විකුණුම් වලින් ආපසු ආපු packet — වැරදුනොත් සකසන්න හෝ මකන්න</p>
+                <p>තෝරාගත් මාසයේ විකුණුම් වලින් ආපසු ආපු packet — Damaged vs Restock විශ්ලේෂණය</p>
               </div>
             </div>
+            <div id="returns-analysis" style="margin-bottom:12px"></div>
             <div id="returns-table" class="table-wrap"></div>
           </section>
         </section>
@@ -3608,11 +3619,19 @@
         var totalRawKg = rawProducts.reduce(function (s, p) { return s + (Number(p.rawStockKg) || 0); }, 0);
         var monthProcs = selected(state.purchases).filter(function (p) { return p.mode === "processing"; });
         var monthPacks = monthProcs.reduce(function (s, p) { return s + (Number(p.packs) || 0); }, 0);
+        var monthUsedKg = monthProcs.reduce(function (s, p) { return s + (Number(p.usedKg) || 0); }, 0);
+        var monthOutputKg = monthProcs.reduce(function (s, p) {
+          var prod = state.products.find(function (item) { return item.id === p.productId; });
+          var grams = prod ? (Number(prod.packGrams) || 0) : 0;
+          return s + ((Number(p.packs) || 0) * grams) / 1000;
+        }, 0);
+        var monthWasteKg = Math.max(0, monthUsedKg - monthOutputKg);
+        var monthYieldPct = monthUsedKg > 0 ? Math.round((monthOutputKg / monthUsedKg) * 100) : 0;
         var monthProcFee = selected(state.expenses).filter(function (e) { return String(e.note || "").indexOf("Processing:") === 0; }).reduce(function (s, e) { return s + (Number(e.amount) || 0); }, 0);
         document.getElementById("processing-cards").innerHTML =
           card("ඉතිරි අමු තොගය", totalRawKg.toFixed(2) + " kg", "⚖", rawProducts.length + " වර්ගයකින් සැකසීමට ඇත") +
           card("මේ මාසයේ සකසූ Packet", monthPacks.toLocaleString("en-LK"), "⚙", monthProcs.length + " Processing සටහන්") +
-          card("සකසූ අමුද්‍රව්‍ය", monthProcs.reduce(function (s, p) { return s + (Number(p.usedKg) || 0); }, 0).toFixed(2) + " kg", "▤", "තෝරාගත් මාසයේ") +
+          card("ඵලදායිතාව (Yield)", monthUsedKg > 0 ? (monthYieldPct + "%") : "—", "%", monthUsedKg > 0 ? (monthOutputKg.toFixed(2) + " kg නිෂ්පාදිත · " + monthWasteKg.toFixed(2) + " kg අපතේ") : "තෝරාගත් මාසයේ") +
           card("සැකසුම් කුලිය", money(monthProcFee), "Rs", "තෝරාගත් මාසයේ");
 
         document.getElementById("raw-stock-table").innerHTML = table(["අමු තොග වර්ගය", "ඉතිරි කිලෝ (kg)", "වටිනාකම", ""], rawProducts.map(function (p) {
@@ -3622,10 +3641,18 @@
         var procRows = monthProcs.slice().sort(function (a, b) { return b.date.localeCompare(a.date); }).map(function (p) {
           var product = state.products.find(function (item) { return item.id === p.productId; });
           var setSize = product ? product.setSize : 10;
-          var usedKgText = p.usedKg ? (Number(p.usedKg).toFixed(2) + " kg") : "—";
-          return "<tr><td>" + esc(p.date) + "</td><td class=\"product-name\">" + esc(productName(p.productId)) + "</td><td><strong>" + formatCardCount(p.packs, setSize) + "</strong></td><td>" + usedKgText + "</td><td>" + esc(p.ingredients || "—") + '</td><td><button class="button secondary small" type="button" data-edit-processing="' + esc(p.id) + '">සකසන්න</button> <button class="button secondary small" type="button" style="color:var(--red)" data-delete-processing="' + esc(p.id) + '">මකන්න</button></td></tr>';
+          var packGrams = product ? (Number(product.packGrams) || 0) : 0;
+          var usedKg = Number(p.usedKg) || 0;
+          var outKg = ((Number(p.packs) || 0) * packGrams) / 1000;
+          var wasteKg = Math.max(0, usedKg - outKg);
+          var yieldPct = usedKg > 0 ? Math.round((outKg / usedKg) * 100) : 0;
+          var usedKgText = usedKg > 0 ? (usedKg.toFixed(2) + " kg") : "—";
+          var yieldText = usedKg > 0
+            ? ('<span class="badge ' + (yieldPct < 80 ? "orange" : "") + '">' + yieldPct + "%</span>" + (wasteKg > 0.01 ? ' <span class="muted">(' + wasteKg.toFixed(2) + " kg අපතේ)</span>" : ""))
+            : "—";
+          return "<tr><td>" + esc(p.date) + "</td><td class=\"product-name\">" + esc(productName(p.productId)) + "</td><td><strong>" + formatCardCount(p.packs, setSize) + "</strong></td><td>" + usedKgText + "</td><td>" + yieldText + "</td><td>" + esc(p.ingredients || "—") + '</td><td><button class="button secondary small" type="button" data-edit-processing="' + esc(p.id) + '">සකසන්න</button> <button class="button secondary small" type="button" style="color:var(--red)" data-delete-processing="' + esc(p.id) + '">මකන්න</button></td></tr>';
         });
-        document.getElementById("processing-table").innerHTML = table(["දිනය", "සකසූ වර්ගය (50 / 100)", "සකසූ ප්‍රමාණය", "වැය වූ අමු kg", "සැකසූ කෙනා / සටහන", ""], procRows, "මෙම මාසයේ Processing සටහන් නැත.");
+        document.getElementById("processing-table").innerHTML = table(["දිනය", "සකසූ වර්ගය (50 / 100)", "සකසූ ප්‍රමාණය", "වැය වූ අමු kg", "Yield / අපතේ", "සැකසූ කෙනා / සටහන", ""], procRows, "මෙම මාසයේ Processing සටහන් නැත.");
       }
       function renderProducts() {
         var estimateProduct = document.getElementById("yield-product");
@@ -3732,6 +3759,7 @@
         setMonthOptions();
         renderCards();
         renderChart();
+        renderVanLoads();
         renderSales();
         renderReturns();
         renderStock();
@@ -6095,26 +6123,185 @@
 
       }
 
-      function renderReturns() {
-
-        var el = document.getElementById("returns-table");
-
+      function vanLoadDayStats(load) {
+        var date = load.date;
+        var soldByProd = Object.create(null);
+        var restockByProd = Object.create(null);
+        var cashSalesTotal = 0;
+        var creditPaidAtSale = 0;
+        state.sales.forEach(function (s) {
+          if (isOpeningBalanceSale(s) || s.date !== date) return;
+          soldByProd[s.productId] = (soldByProd[s.productId] || 0) + (Number(s.quantity) || 0);
+          if (s.paymentMode === "cash") cashSalesTotal += Number(s.total) || 0;
+          else creditPaidAtSale += Number(s.paidAmount) || 0;
+        });
+        (state.returns || []).forEach(function (r) {
+          if (r.date !== date || !r.restock) return;
+          restockByProd[r.productId] = (restockByProd[r.productId] || 0) + (Number(r.quantity) || 0);
+        });
+        var collectionsTotal = (state.collections || []).reduce(function (n, c) {
+          return c.date === date ? n + (Number(c.amount) || 0) : n;
+        }, 0);
+        var expectedCash = cashSalesTotal + creditPaidAtSale + collectionsTotal;
+        return { soldByProd: soldByProd, restockByProd: restockByProd, expectedCash: expectedCash };
+      }
+      function renderVanLoads() {
+        var el = document.getElementById("van-loads-table");
         if (!el) return;
-
+        var loads = (state.vanLoads || []).filter(function (l) {
+          return l.date && monthKey(l.date) === monthFilter;
+        }).slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
+        var rows = loads.map(function (load) {
+          var stats = vanLoadDayStats(load);
+          var issuedTotal = (load.items || []).reduce(function (n, i) { return n + (Number(i.issuedPacks) || 0); }, 0);
+          var returnedTotal = (load.items || []).reduce(function (n, i) { return n + (Number(i.returnedPacks) || 0); }, 0);
+          var soldTotal = (load.items || []).reduce(function (n, i) { return n + (stats.soldByProd[i.productId] || 0); }, 0);
+          var restockTotal = (load.items || []).reduce(function (n, i) { return n + (stats.restockByProd[i.productId] || 0); }, 0);
+          var stockDiff = load.status === "settled"
+            ? (issuedTotal + restockTotal - soldTotal - returnedTotal)
+            : 0;
+          var cashDiff = load.status === "settled"
+            ? ((Number(load.cashHandedOver) || 0) - stats.expectedCash)
+            : 0;
+          var statusHtml = load.status === "settled"
+            ? ('<span class="badge">බේරා අවසන්</span>' +
+              (Math.abs(stockDiff) > 0 ? ' <span class="badge orange">තොග වෙනස: ' + stockDiff + '</span>' : '') +
+              (Math.abs(cashDiff) > 0.5 ? ' <span class="badge" style="background:#fee2e2;color:#b91c1c">මුදල් වෙනස: ' + money(cashDiff) + '</span>' : ''))
+            : '<span class="badge orange">විවෘතයි (Pending)</span>';
+          var actions = '<button class="button secondary small" type="button" data-settle-van-load="' + esc(load.id) + '">' + (load.status === "settled" ? "විස්තර / සකසන්න" : "✓ හවස ගණන් බේරන්න") + '</button> <button class="button secondary small" type="button" style="color:var(--red)" data-delete-van-load="' + esc(load.id) + '">මකන්න</button>';
+          return "<tr><td>" + esc(load.date) + "</td><td><strong>" + esc(load.repName || "—") + "</strong>" + (load.route ? '<div class="muted" style="font-size:11px">' + esc(load.route) + "</div>" : "") + "</td><td>" + issuedTotal + " packet</td><td>" + (load.status === "settled" ? (returnedTotal + " packet") : "—") + "</td><td>" + statusHtml + "</td><td>" + (load.status === "settled" ? money(load.cashHandedOver || 0) : money(stats.expectedCash) + " (ඇස්ත.)") + "</td><td>" + actions + "</td></tr>";
+        });
+        el.innerHTML = table(["දිනය", "Rep / Route", "පටවපු තොග", "හවස ඉතිරිය", "තත්ත්වය", "භාරදුන් / ඇස්ත. මුදල", ""], rows, "මේ මාසයේ Van Loading සටහන් නැත.");
+      }
+      function openVanLoadForm() {
+        var routeOptions = knownRoutes().map(function (r) { return '<option value="' + esc(r) + '">'; }).join("");
+        var defaultRep = currentUser ? currentUser.username : "";
+        var productRows = state.products.slice().sort(function (a, b) { return a.name.localeCompare(b.name); }).map(function (p) {
+          return '<div class="bill-item" style="justify-content:space-between;cursor:default">' +
+            '<div class="bill-item-info"><strong>' + esc(p.name) + '</strong><span>තොගයේ ඇත: ' + formatCardCount(p.stock, p.setSize) + '</span></div>' +
+            '<div style="display:flex;align-items:center;gap:6px"><input type="number" min="0" step="1" data-van-prod="' + esc(p.id) + '" value="0" style="width:90px;text-align:right;padding:6px 8px;border:1px solid var(--line);border-radius:8px"><span class="muted" style="font-size:12px">packet</span></div>' +
+            "</div>";
+        }).join("");
+        var body = formShell(
+          field("දිනය", "date", '<input required type="date" name="date" max="' + today() + '" value="' + today() + '">') +
+          field("Sales Rep / රියදුරු", "repName", '<input maxlength="60" name="repName" value="' + esc(defaultRep) + '" placeholder="උදා: කසුන්">') +
+          field("Route / ප්‍රදේශය", "route", '<input maxlength="60" name="route" list="van-route-list" placeholder="උදා: ගම්පහ">', true) +
+          '<div class="field full"><label>වාහනේට පටවන තොග (Packet ගණන)</label><div class="bill-list" style="max-height:260px">' + productRows + "</div></div>" +
+          field("සටහන (අවශ්‍ය නම්)", "note", '<input maxlength="180" name="note" placeholder="උදා: උදේ 7.30 පිටත් විය">', true)
+        ) + '<datalist id="van-route-list">' + routeOptions + "</datalist>";
+        openModal("දවසේ Van Loading සටහන් කරන්න", body);
+        var form = document.getElementById("entry-form");
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          var items = [];
+          form.querySelectorAll("[data-van-prod]").forEach(function (input) {
+            var qty = Math.round(Number(input.value) || 0);
+            if (qty > 0) items.push({ productId: input.dataset.vanProd, issuedPacks: qty, returnedPacks: 0 });
+          });
+          if (!items.length) return showError("අවම වශයෙන් එක් වර්ගයකින් හෝ packet ගණනක් ඇතුළත් කරන්න.");
+          if (!Array.isArray(state.vanLoads)) state.vanLoads = [];
+          state.vanLoads.push({
+            id: id(),
+            date: form.elements.date.value,
+            repName: form.elements.repName.value.trim(),
+            route: form.elements.route.value.trim(),
+            status: "open",
+            items: items,
+            expectedCash: 0,
+            cashHandedOver: 0,
+            note: form.elements.note.value.trim()
+          });
+          saveState(); closeModal(); render(); notify("Van Loading සටහන් කළා.");
+        });
+      }
+      function openVanSettleForm(loadId) {
+        var load = (state.vanLoads || []).find(function (l) { return l.id === loadId; });
+        if (!load) return;
+        var stats = vanLoadDayStats(load);
+        var itemRows = (load.items || []).map(function (item) {
+          var sold = stats.soldByProd[item.productId] || 0;
+          var restock = stats.restockByProd[item.productId] || 0;
+          var expectedRem = Math.max(0, (Number(item.issuedPacks) || 0) + restock - sold);
+          var currentVal = load.status === "settled" ? (Number(item.returnedPacks) || 0) : expectedRem;
+          return '<div class="bill-item" style="justify-content:space-between;cursor:default">' +
+            '<div class="bill-item-info"><strong>' + esc(productName(item.productId)) + '</strong><span>පටවපු: ' + item.issuedPacks + ' · විකුණු: ' + sold + (restock ? (' · Restock: ' + restock) : '') + ' · තියෙන්න ඕන: ' + expectedRem + '</span></div>' +
+            '<div style="display:flex;align-items:center;gap:6px"><input type="number" min="0" step="1" data-settle-prod="' + esc(item.productId) + '" value="' + currentVal + '" style="width:90px;text-align:right;padding:6px 8px;border:1px solid var(--line);border-radius:8px"><span class="muted" style="font-size:12px">ඉතිරි</span></div>' +
+            "</div>";
+        }).join("");
+        var defaultCash = load.status === "settled" ? (Number(load.cashHandedOver) || 0) : stats.expectedCash;
+        var body = formShell(
+          field("දිනය හා Rep", "info", '<input readonly value="' + esc(load.date + (load.repName ? " · " + load.repName : "") + (load.route ? " (" + load.route + ")" : "")) + '">', true) +
+          '<div class="field full"><label>හවස ගෙනා ඉතිරි තොගය (Packet ගණන)</label><div class="bill-list" style="max-height:240px">' + itemRows + "</div></div>" +
+          field("දවසේ ලැබිය යුතු මුදල (Cash Sales + ණය අයකිරීම්)", "expectedCash", '<input readonly value="' + esc(money(stats.expectedCash)) + '">') +
+          field("අතේ භාරදුන් මුදල (Rs)", "cashHandedOver", '<input required type="number" min="0" step="0.01" name="cashHandedOver" value="' + defaultCash + '">') +
+          field("සටහන", "note", '<input maxlength="180" name="note" value="' + esc(load.note || "") + '">', true)
+        );
+        openModal("හවස ගණන් බේරීම (Day-End Settlement)", body);
+        var form = document.getElementById("entry-form");
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          var cashHandedOver = Number(form.elements.cashHandedOver.value);
+          if (!Number.isFinite(cashHandedOver) || cashHandedOver < 0) return showError("භාරදුන් මුදල නිවැරදිව ඇතුළත් කරන්න.");
+          form.querySelectorAll("[data-settle-prod]").forEach(function (input) {
+            var target = (load.items || []).find(function (i) { return i.productId === input.dataset.settleProd; });
+            if (target) target.returnedPacks = Math.max(0, Math.round(Number(input.value) || 0));
+          });
+          load.expectedCash = stats.expectedCash;
+          load.cashHandedOver = cashHandedOver;
+          load.note = form.elements.note.value.trim();
+          load.status = "settled";
+          load.settledAt = new Date().toISOString();
+          saveState(); closeModal(); render(); notify("Day-End Settlement සුරකින ලදී.");
+        });
+      }
+      function deleteVanLoad(loadId) {
+        if (!Array.isArray(state.vanLoads)) return;
+        var idx = state.vanLoads.findIndex(function (l) { return l.id === loadId; });
+        if (idx === -1) return;
+        if (!window.confirm("මෙම Van Loading සටහන මකා දමන්නද?")) return;
+        state.vanLoads.splice(idx, 1);
+        saveState(); render(); notify("Van Loading සටහන මකා දැමුවා.");
+      }
+      function renderReturns() {
+        var el = document.getElementById("returns-table");
+        if (!el) return;
         var returns = selected(state.returns || []).slice().sort(function (a, b) { return b.date.localeCompare(a.date); });
-
+        var analysisEl = document.getElementById("returns-analysis");
+        if (analysisEl) {
+          if (!returns.length) {
+            analysisEl.innerHTML = "";
+          } else {
+            var damagedTotal = 0, damagedQty = 0, restockTotal = 0, restockQty = 0;
+            var dmgByShop = Object.create(null);
+            var dmgByProd = Object.create(null);
+            returns.forEach(function (r) {
+              var q = Number(r.quantity) || 0;
+              var t = Number(r.total) || 0;
+              if (r.restock) { restockTotal += t; restockQty += q; }
+              else {
+                damagedTotal += t; damagedQty += q;
+                var sName = String(r.shop || "නම නැත").trim();
+                dmgByShop[sName] = (dmgByShop[sName] || 0) + t;
+                var pName = productName(r.productId);
+                dmgByProd[pName] = (dmgByProd[pName] || 0) + q;
+              }
+            });
+            var topShop = Object.keys(dmgByShop).sort(function (a, b) { return dmgByShop[b] - dmgByShop[a]; })[0];
+            var topProd = Object.keys(dmgByProd).sort(function (a, b) { return dmgByProd[b] - dmgByProd[a]; })[0];
+            analysisEl.innerHTML = '<div style="display:flex;gap:8px;flex-wrap:wrap">' +
+              '<span class="badge" style="background:#fee2e2;color:#b91c1c">Damaged: ' + damagedQty + ' packet (' + money(damagedTotal) + ')</span>' +
+              '<span class="badge">Restocked: ' + restockQty + ' packet (' + money(restockTotal) + ')</span>' +
+              (topShop ? '<span class="badge orange">වැඩිම Damaged කඩේ: ' + esc(topShop) + ' (' + money(dmgByShop[topShop]) + ')</span>' : '') +
+              (topProd ? '<span class="badge orange">වැඩිම Damaged වර්ගය: ' + esc(topProd) + ' (' + dmgByProd[topProd] + ')</span>' : '') +
+              '</div>';
+          }
+        }
         el.innerHTML = table(["දිනය", "කඩ", "වර්ගය", "ප්‍රමාණය", "ආපසු මුදල", "තත්ත්වය", ""], returns.map(function (item) {
-
           var product = state.products.find(function (p) { return p.id === item.productId; });
-
           var setSize = product ? product.setSize : 10;
-
           var actions = '<button class="button secondary small" type="button" data-edit-return="' + esc(item.id) + '">සකසන්න</button> <button class="button secondary small" type="button" style="color:var(--red)" data-delete-return="' + esc(item.id) + '">මකන්න</button>';
-
           return "<tr><td>" + esc(item.date) + '</td><td class="product-name">' + esc(item.shop || "—") + "</td><td>" + esc(productName(item.productId)) + "</td><td>" + formatCardCount(Number(item.quantity) || 0, setSize) + "</td><td><strong>" + money(item.total) + '</strong></td><td><span class="badge' + (item.restock ? "" : " orange") + '">' + (item.restock ? "Stock එකට එක් විය" : "Damaged / ඉවත්") + "</span></td><td>" + actions + "</td></tr>";
-
         }), "මෙම මාසයේ ආපසු ආපු භාණ්ඩ සටහන් නැත.");
-
       }
 
       function openEditReturnForm(returnId) {
@@ -6756,9 +6943,14 @@
         if (editReturnBtn) { openEditReturnForm(editReturnBtn.dataset.editReturn); return; }
         var deleteReturnBtn = event.target.closest("[data-delete-return]");
         if (deleteReturnBtn) { deleteReturn(deleteReturnBtn.dataset.deleteReturn); return; }
+        var settleVanBtn = event.target.closest("[data-settle-van-load]");
+        if (settleVanBtn) { openVanSettleForm(settleVanBtn.dataset.settleVanLoad); return; }
+        var deleteVanBtn = event.target.closest("[data-delete-van-load]");
+        if (deleteVanBtn) { deleteVanLoad(deleteVanBtn.dataset.deleteVanLoad); return; }
         var action = event.target.closest("[data-action]");
         if (!action) return;
         if (action.dataset.action === "sale") openSaleForm();
+        if (action.dataset.action === "van-load") openVanLoadForm();
         if (action.dataset.action === "collection") openCollectionForm(action.dataset.saleId);
         if (action.dataset.action === "supplier-payment") openSupplierPaymentForm(action.dataset.payableId, action.dataset.payableType);
         if (action.dataset.action === "add-shop") openAddShopForm();
