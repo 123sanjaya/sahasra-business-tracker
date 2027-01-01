@@ -1567,6 +1567,10 @@
       }
     }
 
+    @page {
+      size: A4 portrait;
+      margin: 8mm;
+    }
     @media print {
       * {
         -webkit-print-color-adjust: exact !important;
@@ -1575,7 +1579,7 @@
       body {
         background: #fff !important;
       }
-      aside, .topbar, .page-head, .no-print, #page-reports > :not(#income-expenditure-panel) {
+      aside, .topbar, .page-head, .no-print, #page-reports > :not(#income-expenditure-panel), #income-expenditure-panel > .panel-heading {
         display: none !important;
       }
       .shell, main, .content, #page-reports {
@@ -1591,14 +1595,55 @@
         padding: 0 !important;
         margin: 0 !important;
       }
-      #income-expenditure-report table {
-        font-size: 11px;
+      .ie-sheet {
+        padding: 12px !important;
+        border: 1px solid #cbd5e1 !important;
+        box-shadow: none !important;
+      }
+      .ie-letterhead {
+        padding-bottom: 8px !important;
+        margin-bottom: 10px !important;
+      }
+      .ie-brand img {
+        width: 44px !important;
+        height: 44px !important;
+      }
+      .ie-brand h4 {
+        font-size: 18px !important;
       }
       .ie-summary-grid {
         grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+        gap: 6px !important;
+        margin-bottom: 10px !important;
+      }
+      .ie-stat {
+        padding: 6px 10px !important;
+      }
+      .ie-stat strong {
+        font-size: 13px !important;
       }
       .ie-two-col {
         grid-template-columns: 1fr 1fr !important;
+        gap: 10px !important;
+      }
+      .ie-box-head {
+        padding: 6px 10px !important;
+        font-size: 11px !important;
+      }
+      .ie-box td {
+        padding: 3.5px 10px !important;
+        font-size: 10.5px !important;
+      }
+      .ie-box tr.ie-total-row td {
+        padding: 6px 10px !important;
+      }
+      .ie-net-banner {
+        margin-top: 10px !important;
+        padding: 8px 12px !important;
+        font-size: 13px !important;
+      }
+      .ie-signatures {
+        margin-top: 18px !important;
       }
     }
     .ie-sheet {
