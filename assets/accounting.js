@@ -461,6 +461,16 @@
     });
   }
 
+  function validExpenseCategories(cats) {
+    if (!Array.isArray(cats)) return false;
+    return cats.every(function (c) { return typeof c === "string" && c.trim().length > 0 && c.length <= 50; });
+  }
+
+  function validStaffPermissions(perms) {
+    if (!perms || typeof perms !== "object" || Array.isArray(perms)) return false;
+    return Object.keys(perms).every(function (k) { return typeof perms[k] === "boolean"; });
+  }
+
   function validLedgerState(state) {
     if (!state || typeof state !== "object" || Array.isArray(state)) return false;
     return validProducts(state.products) &&
@@ -470,6 +480,9 @@
       validMonthlySummaries(state.monthlySummaries) &&
       validShopNames(state.shops) &&
       validShopMeta(state.shopMeta) &&
+      (typeof state.expenseCategories === "undefined" || validExpenseCategories(state.expenseCategories)) &&
+      (typeof state.staffPermissions === "undefined" || validStaffPermissions(state.staffPermissions)) &&
+      (typeof state.processingRatePerPacket === "undefined" || nonNegativeNumber(state.processingRatePerPacket)) &&
       (typeof state.returns === "undefined" || validReturns(state.returns)) &&
       (typeof state.deliveries === "undefined" || validDeliveries(state.deliveries, state.sales)) &&
       (typeof state.vanLoads === "undefined" || validVanLoads(state.vanLoads)) &&

@@ -2493,6 +2493,20 @@
             </div>
             <div id="raw-stock-table" class="table-wrap"></div>
           </section>
+          <section class="panel" style="margin-bottom:16px">
+            <div class="panel-heading">
+              <div>
+                <h3>සේවකයින් අනුව Processing කුලිය (Piece-Rate Wages)</h3>
+                <p>එක් එක් සේවකයා සැකසූ Packet ගණන අනුව ගෙවිය යුතු කුලිය</p>
+              </div>
+              <div style="display:flex;align-items:center;gap:6px;font-size:12px">
+                <label for="proc-default-rate" class="muted">Packet 1කට ගාන (Rs)</label>
+                <input id="proc-default-rate" type="number" min="0" step="0.1" value="0"
+                  style="width:78px;padding:4px 8px;border:1px solid var(--line);border-radius:8px;text-align:right">
+              </div>
+            </div>
+            <div id="processing-wages-table" class="table-wrap"></div>
+          </section>
           <section class="panel">
             <div class="panel-heading">
               <div>
@@ -2508,7 +2522,11 @@
             <div>
               <h2>වියදම්</h2>
               <p>ලේබල්, පොලිතින්, ප්‍රවාහන සහ වෙනත් වියදම් සටහන් කරන්න.</p>
-            </div><button class="button" data-action="expense">＋ වියදමක් එක් කරන්න</button>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap">
+              <button class="button secondary" type="button" data-action="expense-categories">⚙ වියදම් වර්ග</button>
+              <button class="button" data-action="expense">＋ වියදමක් එක් කරන්න</button>
+            </div>
           </div>
           <div class="cards" id="expense-cards"></div>
           <section class="panel" style="margin-bottom:16px">
@@ -2659,8 +2677,8 @@
             <section id="owner-tools" class="panel hidden">
               <div class="panel-heading">
                 <div>
-                  <h3>සේවක ගිණුම්</h3>
-                  <p>ගිණුම් සෑදීම සහ අක්‍රිය කිරීම ownerට පමණයි.</p>
+                  <h3>සේවක හා Manager ගිණුම්</h3>
+                  <p>Admin / Manager ට Staff ගිණුම් සෑදීම, අක්‍රිය කිරීම සහ අවසර (Permissions) සැකසීම කළ හැක.</p>
                 </div>
               </div>
               <form id="staff-form" class="management-form">
@@ -2668,14 +2686,24 @@
                     name="username" autocomplete="off" minlength="3" maxlength="32" required>
                   <p class="hint">අකුරු, ඉලක්කම්, dot, underscore හෝ hyphen.</p>
                 </div>
+                <div class="field" id="staff-role-field"><label for="staff-role">භූමිකාව (Role)</label>
+                  <select id="staff-role" name="role">
+                    <option value="staff">Staff / Sales Rep</option>
+                    <option value="manager">Manager (Business Owner)</option>
+                  </select>
+                </div>
                 <div class="field"><label for="staff-password">තාවකාලික මුරපදය</label><input id="staff-password"
                     name="password" type="password" autocomplete="new-password" minlength="12" required>
-                  <p class="hint">අවම අකුරු 12ක්. සේවකයාට පසුව මුරපදය වෙනස් කළ හැක.</p>
+                  <p class="hint">අවම අකුරු 12ක්. පසුව මුරපදය වෙනස් කළ හැක.</p>
                 </div>
                 <p id="staff-error" class="auth-error" role="alert"></p>
-                <button class="button small" type="submit">සේවක ගිණුමක් සාදන්න</button>
+                <button class="button small" type="submit">ගිණුම සාදන්න</button>
               </form>
               <div id="users-table" class="table-wrap" style="margin-top:18px"></div>
+              <div style="border-top:1px solid var(--line);margin-top:18px;padding-top:14px">
+                <h4 style="margin:0 0 8px">Staff අවසර සැකසීම (Staff Permissions)</h4>
+                <div id="staff-permissions-box" style="display:grid;grid-template-columns:repeat(auto-fit,minmax(190px,1fr));gap:8px;font-size:13px"></div>
+              </div>
             </section>
           </div>
         </section>
@@ -3085,7 +3113,7 @@
         renderSyncBanner();
       });
       async function refreshManagedUsers() {
-        if (!currentUser || currentUser.role !== "owner") {
+        if (!currentUser || (currentUser.role !== "owner" && currentUser.role !== "manager")) {
           managedUsers = [];
           return;
         }
@@ -3108,18 +3136,34 @@
         return Boolean(isCloudMode && currentUser && currentUser.role === "staff");
       }
       function isAdminUser() {
+        return !isCloudMode || (currentUser && (currentUser.role === "owner" || currentUser.role === "manager"));
+      }
+      function isStrictOwner() {
         return !isCloudMode || (currentUser && currentUser.role === "owner");
+      }
+      function getStaffPermissions() {
+        var defaults = { canViewStock: true, canProcess: false, canAddExpense: false, canEditSales: true, canViewReports: false };
+        var saved = state.staffPermissions && typeof state.staffPermissions === "object" ? state.staffPermissions : {};
+        return Object.assign({}, defaults, saved);
       }
       function applyRoleView() {
         var staff = isStaffUser();
-        var ownerPages = ["overview", "reports", "processing", "expenses", "products"];
+        var perms = getStaffPermissions();
+        var hiddenPages = [];
+        if (staff) {
+          hiddenPages.push("overview", "products");
+          if (!perms.canViewStock) hiddenPages.push("stock");
+          if (!perms.canProcess) hiddenPages.push("processing");
+          if (!perms.canAddExpense) hiddenPages.push("expenses");
+          if (!perms.canViewReports) hiddenPages.push("reports");
+        }
         document.querySelectorAll(".nav button[data-page]").forEach(function (btn) {
-          btn.classList.toggle("hidden", staff && ownerPages.indexOf(btn.dataset.page) !== -1);
+          btn.classList.toggle("hidden", staff && hiddenPages.indexOf(btn.dataset.page) !== -1);
         });
         document.querySelectorAll("[data-owner-only]").forEach(function (el) {
           el.classList.toggle("hidden", staff);
         });
-        if (staff && ownerPages.indexOf(currentPage) !== -1) {
+        if (staff && hiddenPages.indexOf(currentPage) !== -1) {
           navigate("sales");
         }
       }
@@ -3128,8 +3172,9 @@
         document.getElementById("login-modal").classList.add("hidden");
         document.getElementById("auth-screen").classList.add("hidden");
         document.getElementById("app-shell").classList.remove("hidden");
+        var roleText = !currentUser ? "local" : (currentUser.role === "owner" ? "Admin (Owner)" : (currentUser.role === "manager" ? "Manager" : "Staff"));
         document.getElementById("storage-note").textContent = isCloudMode
-          ? "Cloud database · " + currentUser.username + " (" + (currentUser.role === "owner" ? "owner" : "staff") + ")"
+          ? "Cloud database · " + currentUser.username + " (" + roleText + ")"
           : "Local mode: දත්ත මෙම browser එකේ පමණක් සුරැකේ.";
         applyRoleView();
       }
@@ -4554,6 +4599,41 @@
           return "<tr><td class=\"product-name\">" + esc(baseProductName(p.name)) + "</td><td><strong>" + p.rawStockKg.toFixed(2) + " kg</strong></td><td>" + money(p.rawStockValue) + '</td><td><button class="button secondary small" type="button" data-action="processing" data-raw-id="' + esc(p.id) + '">⚙ Card සකසන්න</button></td></tr>';
         }), "දැනට සැකසීමට අමු kg තොග නැත. තොග මිලදී ගැනීමේදී packet ගණන 0 ලෙස තැබුවහොත් එය මෙහි පෙන්වයි.");
 
+        var defaultRateInput = document.getElementById("proc-default-rate");
+        var defaultRateVal = Number(state.processingRatePerPacket);
+        if (!Number.isFinite(defaultRateVal) || defaultRateVal < 0) defaultRateVal = 0;
+        if (defaultRateInput && document.activeElement !== defaultRateInput) defaultRateInput.value = defaultRateVal;
+
+        var wagesEl = document.getElementById("processing-wages-table");
+        if (wagesEl) {
+          var byWorker = Object.create(null);
+          monthProcs.forEach(function (p) {
+            var worker = String(p.workerName || p.ingredients || "").trim();
+            if (!worker || worker === "Processing") return;
+            if (!byWorker[worker]) byWorker[worker] = { worker: worker, packs: 0, earned: 0, paid: 0, unpaidCount: 0 };
+            var w = byWorker[worker];
+            var packs = Number(p.packs) || 0;
+            var fee = Number(p.packingFee);
+            if (!Number.isFinite(fee)) {
+              var exp = findProcessingExpense(p);
+              fee = exp ? (Number(exp.amount) || 0) : (packs * (Number(p.ratePerPack) || 0));
+            }
+            w.packs += packs;
+            w.earned += fee;
+            if (p.wagePaid) w.paid += fee;
+            else if (fee > 0) w.unpaidCount++;
+          });
+          var wRows = Object.keys(byWorker).sort(function (a, b) { return byWorker[b].earned - byWorker[a].earned; }).map(function (k) {
+            var w = byWorker[k];
+            var due = Math.max(0, w.earned - w.paid);
+            var btn = due > 0.005
+              ? '<button class="button small" type="button" data-pay-worker-wage="' + esc(w.worker) + '">✓ ගෙවූ ලෙස සටහන් කරන්න</button>'
+              : (w.earned > 0 ? '<span class="badge">ගෙවා අවසන්</span>' : '<span class="muted">—</span>');
+            return "<tr><td class=\"product-name\">" + esc(w.worker) + "</td><td>" + w.packs + " packet</td><td><strong>" + money(w.earned) + "</strong></td><td>" + money(w.paid) + "</td><td class=\"" + (due > 0 ? "stock-low" : "") + "\"><strong>" + money(due) + "</strong></td><td>" + btn + "</td></tr>";
+          });
+          wagesEl.innerHTML = table(["සේවකයා", "සැකසූ Packet", "මුළු කුලිය", "ගෙවූ මුදල", "තව ගෙවිය යුතු", ""], wRows, "මේ මාසයේ සේවක Processing සටහන් නැත.");
+        }
+
         var procRows = monthProcs.slice().sort(function (a, b) { return b.date.localeCompare(a.date); }).map(function (p) {
           var product = state.products.find(function (item) { return item.id === p.productId; });
           var setSize = product ? product.setSize : 10;
@@ -4822,28 +4902,49 @@
       }
       function renderManagement() {
         var description = document.getElementById("account-description");
+        var roleLabel = !currentUser ? "" : (currentUser.role === "owner" ? "Admin (Owner)" : (currentUser.role === "manager" ? "Manager" : "Staff"));
         description.textContent = currentUser
-          ? currentUser.username + " · " + (currentUser.role === "owner" ? "Owner" : "Staff")
+          ? currentUser.username + " · " + roleLabel
           : "Local browser account";
+        var canManageUsers = Boolean(isCloudMode && currentUser && (currentUser.role === "owner" || currentUser.role === "manager"));
+        var isOwnerOnly = Boolean(isCloudMode && currentUser && currentUser.role === "owner");
         document.getElementById("password-form").classList.toggle("hidden", !isCloudMode);
         document.getElementById("logout-button").classList.toggle("hidden", !isCloudMode);
-        document.getElementById("owner-tools").classList.toggle("hidden", !isCloudMode || !currentUser || currentUser.role !== "owner");
-        document.getElementById("import-control").classList.toggle("hidden", isCloudMode && (!currentUser || currentUser.role !== "owner"));
+        document.getElementById("owner-tools").classList.toggle("hidden", !canManageUsers);
+        var roleField = document.getElementById("staff-role-field");
+        if (roleField) roleField.classList.toggle("hidden", !isOwnerOnly);
+        document.getElementById("import-control").classList.toggle("hidden", isCloudMode && !isOwnerOnly);
         document.getElementById("local-backup-note").classList.toggle("hidden", !isCloudMode || !localBackupPresent);
         var historyPanel = document.getElementById("history-panel");
-        if (historyPanel) historyPanel.classList.toggle("hidden", !isCloudMode || !currentUser || currentUser.role !== "owner");
+        if (historyPanel) historyPanel.classList.toggle("hidden", !isOwnerOnly);
         var snapshotPanel = document.getElementById("snapshot-panel");
-        if (snapshotPanel) snapshotPanel.classList.toggle("hidden", !isCloudMode || !currentUser || currentUser.role !== "owner");
+        if (snapshotPanel) snapshotPanel.classList.toggle("hidden", !isOwnerOnly);
         if (typeof renderRecycleBin === "function") renderRecycleBin();
         renderCutoverSetup();
         var userRows = managedUsers.map(function (user) {
           var action = user.isActive ? "අක්‍රිය කරන්න" : "සක්‍රිය කරන්න";
-          var control = user.role === "staff"
+          var canToggle = user.role === "staff" || (user.role === "manager" && isOwnerOnly);
+          var control = canToggle
             ? '<button class="button secondary small" type="button" data-toggle-user="' + esc(user.id) + '" data-active="' + String(user.isActive) + '">' + action + "</button>"
             : "—";
-          return '<tr class="user-row"><td class="product-name">' + esc(user.username) + "</td><td>" + (user.role === "owner" ? "Owner" : "Staff") + "</td><td>" + (user.isActive ? "සක්‍රිය" : "අක්‍රිය") + "</td><td>" + control + "</td></tr>";
+          var uRole = user.role === "owner" ? "Admin (Owner)" : (user.role === "manager" ? "Manager" : "Staff");
+          return '<tr class="user-row"><td class="product-name">' + esc(user.username) + "</td><td>" + uRole + "</td><td>" + (user.isActive ? "සක්‍රිය" : "අක්‍රිය") + "</td><td>" + control + "</td></tr>";
         });
         document.getElementById("users-table").innerHTML = table(["පරිශීලක නාමය", "භූමිකාව", "තත්ත්වය", ""], userRows, "සේවක ගිණුම් නැත.");
+        var permsBox = document.getElementById("staff-permissions-box");
+        if (permsBox) {
+          var perms = getStaffPermissions();
+          var permMeta = [
+            { key: "canViewStock", label: "තොග පිටුව බැලීම" },
+            { key: "canProcess", label: "Processing කිරීම" },
+            { key: "canAddExpense", label: "වියදම් දැමීම" },
+            { key: "canEditSales", label: "විකුණුම් සැකසීම" },
+            { key: "canViewReports", label: "වාර්තා බැලීම" }
+          ];
+          permsBox.innerHTML = permMeta.map(function (pm) {
+            return '<label style="display:flex;align-items:center;gap:6px;cursor:pointer"><input type="checkbox" data-staff-perm="' + pm.key + '"' + (perms[pm.key] ? " checked" : "") + '> ' + pm.label + "</label>";
+          }).join("");
+        }
       }
 
       function suggestedCutoverDate() {
@@ -6169,15 +6270,21 @@
           rawSources.map(function (p) {
             return '<option value="' + esc(p.id) + '">' + esc(baseProductName(p.name)) + " — ඉතිරි " + p.rawStockKg.toFixed(2) + " kg</option>";
           }).join("");
+        var defaultRate = Number(state.processingRatePerPacket) || 0;
+        var workerSuggestions = Array.from(new Set(
+          managedUsers.map(function (u) { return u.username; })
+            .concat(state.purchases.filter(function (p) { return p.workerName; }).map(function (p) { return p.workerName; }))
+        )).map(function (w) { return '<option value="' + esc(w) + '">'; }).join("");
         var body = formShell(
           field("දිනය", "date", '<input type="date" name="date" value="' + today() + '" required>') +
           field("සැකසූ ආකාරය", "unitMode", '<select name="unitMode"><option value="card">Card ගණන අනුව (10 / 20 packet)</option><option value="packet">Packet ගණන අනුව</option></select>') +
           field("අමු kg තොගය ගන්නා තැන", "rawSourceId", '<select name="rawSourceId">' + rawSourceOptions + "</select>", true, "කලින් කිලෝ වලින් මිලදී ගත් අමු තොගයක් තිබේ නම් එයින් අඩු කිරීමට තෝරන්න.") +
           field("සැකසූ වර්ගය (50 / 100)", "productId", '<select name="productId" required>' + productOptions() + "</select>", true) +
           field("Card ගණන", "quantity", '<input required type="number" min="1" step="1" name="quantity" placeholder="උදා: 5">') +
-          field("සැකසූ කෙනා / සටහන", "worker", '<input maxlength="60" name="worker" placeholder="උදා: ගෙදර / කමල් (විකල්ප)">') +
-          field("සැකසුම් කුලිය (Rs, විකල්ප)", "packingFee", '<input type="number" min="0" step="0.01" name="packingFee" value="0">', true, "වෙනත් කෙනෙකුට ගෙවූ මුදලක් ඇත්නම් වියදම් වලට ස්වයංක්‍රීයව එක් වේ.")
-        ) + '<p id="proc-preview" class="hint" style="margin-top:8px;font-weight:600;color:#185b39"></p>';
+          field("සැකසූ කෙනා (Worker)", "worker", '<input maxlength="60" name="worker" list="proc-worker-list" placeholder="උදා: කමල් / නදීෂා">') +
+          field("Packet 1කට ගාන (Rs)", "ratePerPack", '<input type="number" min="0" step="0.01" name="ratePerPack" value="' + defaultRate + '">') +
+          field("සැකසුම් කුලිය (මුළු Rs)", "packingFee", '<input type="number" min="0" step="0.01" name="packingFee" value="0">', false, "Packet ගණන × Packet 1ක ගාන අනුව ස්වයංක්‍රීයව ගණනය වේ.")
+        ) + '<datalist id="proc-worker-list">' + workerSuggestions + '</datalist><p id="proc-preview" class="hint" style="margin-top:8px;font-weight:600;color:#185b39"></p>';
         openModal("⚙ Processing (පැකට් / Card සැකසීම)", body);
         var form = document.getElementById("entry-form");
         if (preselectedRawId && rawSources.some(function (p) { return p.id === preselectedRawId; })) {
@@ -6216,11 +6323,21 @@
           previewEl.textContent = "තොගයට එකතු වන: " + packs + " packet (" + cards + " card) · නව තොගය: " + (product.stock + packs) + " packet" + rawText;
           previewEl.style.color = (rawSource && usedKg > rawSource.rawStockKg + 0.0001) ? "#c4514b" : "#185b39";
         }
+        var manualFee = false;
+        function syncFeeFromRate() {
+          if (manualFee) return;
+          var rate = Number(form.elements.ratePerPack.value) || 0;
+          var packs = getPacks();
+          form.elements.packingFee.value = Number((packs * rate).toFixed(2));
+        }
         autoSelectRawSource();
+        syncFeeFromRate();
         updatePreview();
-        form.elements.productId.addEventListener("change", function () { autoSelectRawSource(); updatePreview(); });
-        form.elements.unitMode.addEventListener("change", updatePreview);
-        form.elements.quantity.addEventListener("input", updatePreview);
+        form.elements.productId.addEventListener("change", function () { autoSelectRawSource(); syncFeeFromRate(); updatePreview(); });
+        form.elements.unitMode.addEventListener("change", function () { syncFeeFromRate(); updatePreview(); });
+        form.elements.quantity.addEventListener("input", function () { syncFeeFromRate(); updatePreview(); });
+        form.elements.ratePerPack.addEventListener("input", function () { manualFee = false; syncFeeFromRate(); });
+        form.elements.packingFee.addEventListener("input", function () { manualFee = true; });
         form.elements.rawSourceId.addEventListener("change", function () {
           var rawObj = rawSources.find(function (p) { return p.id === this.value; }, this);
           if (rawObj) {
@@ -6269,6 +6386,7 @@
           product.stock += packs;
 
           var workerNote = form.elements.worker.value.trim();
+          var ratePerPackVal = Number(form.elements.ratePerPack.value || 0);
           var processingEntry = {
             id: id(),
             date: form.elements.date.value,
@@ -6281,6 +6399,10 @@
             finishedCost: finishedCost,
             usedKg: usedKg,
             usedCost: usedCost,
+            workerName: workerNote,
+            ratePerPack: ratePerPackVal,
+            packingFee: packingFee,
+            wagePaid: false,
             ingredients: workerNote || "Processing"
           };
           state.purchases.push(processingEntry);
@@ -8080,9 +8202,46 @@
         render();
         notify("වියදම මකා දැමුවා.");
       }
+      function getExpenseCategories() {
+        var defaults = ["ලේබල්", "ප්‍රින්ට් / ෆොටෝකොපි", "පොලිතින්", "ඉන්ධන (Fuel)", "ප්‍රවාහන", "වැටුප්", "විදුලි / ජල", "වෙනත්"];
+        if (Array.isArray(state.expenseCategories) && state.expenseCategories.length) {
+          return state.expenseCategories.slice();
+        }
+        return defaults;
+      }
+      function openExpenseCategoriesModal() {
+        var cats = getExpenseCategories();
+        function drawCats() {
+          var list = getExpenseCategories();
+          var rowsHtml = list.map(function (c, i) {
+            return '<div class="bill-item" style="justify-content:space-between;cursor:default"><strong>' + esc(c) + '</strong><button class="button secondary small" type="button" style="color:var(--red)" data-del-exp-cat="' + i + '">මකන්න</button></div>';
+          }).join("");
+          openModal("වියදම් වර්ග කළමනාකරණය", '<form id="exp-cat-form" style="display:flex;gap:8px;margin-bottom:12px"><input name="newCat" maxlength="50" required placeholder="නව වියදම් වර්ගය (උදා: කෑම බීම)" style="flex:1;min-height:38px;padding:6px 10px;border:1px solid var(--line);border-radius:10px"><button class="button small" type="submit">＋ එක් කරන්න</button></form><div class="bill-list" style="max-height:280px">' + rowsHtml + '</div><div class="modal-foot"><button type="button" class="button secondary" data-close>වසන්න</button></div>');
+          document.getElementById("exp-cat-form").addEventListener("submit", function (e) {
+            e.preventDefault();
+            var val = e.currentTarget.elements.newCat.value.trim();
+            if (!val) return;
+            var cur = getExpenseCategories();
+            if (cur.indexOf(val) === -1) cur.push(val);
+            state.expenseCategories = cur;
+            saveState(); render(); drawCats(); notify("වියදම් වර්ගය එක් කළා.");
+          });
+          document.querySelectorAll("[data-del-exp-cat]").forEach(function (btn) {
+            btn.addEventListener("click", function () {
+              var idx = Number(this.dataset.delExpCat);
+              var cur = getExpenseCategories();
+              if (cur.length <= 1) { notify("අවම වශයෙන් එක් වියදම් වර්ගයක්වත් තිබිය යුතුයි."); return; }
+              cur.splice(idx, 1);
+              state.expenseCategories = cur;
+              saveState(); render(); drawCats(); notify("වියදම් වර්ගය ඉවත් කළා.");
+            });
+          });
+        }
+        drawCats();
+      }
       function openExpenseForm(expenseId) {
         var existing = expenseId ? state.expenses.find(function (e) { return e.id === expenseId; }) : null;
-        var categories = ["ලේබල්", "ප්‍රින්ට් / ෆොටෝකොපි", "පොලිතින්", "ඉන්ධන (Fuel)", "ප්‍රවාහන", "වැටුප්", "විදුලි / ජල", "වෙනත්"];
+        var categories = getExpenseCategories();
         if (existing && categories.indexOf(existing.category) === -1) categories.push(existing.category);
         var body = formShell(
           field("දිනය", "date", '<input type="date" name="date" value="' + esc(existing ? existing.date : today()) + '" required>') +
@@ -8226,6 +8385,21 @@
         if (chequeStatusBtn) { setChequeStatus(chequeStatusBtn.dataset.chequeId, chequeStatusBtn.dataset.chequeStatus); return; }
         var deleteChequeBtn = event.target.closest("[data-delete-cheque]");
         if (deleteChequeBtn) { deleteCheque(deleteChequeBtn.dataset.deleteCheque); return; }
+        var payWorkerBtn = event.target.closest("[data-pay-worker-wage]");
+        if (payWorkerBtn) {
+          var wName = payWorkerBtn.dataset.payWorkerWage;
+          var count = 0;
+          selected(state.purchases).forEach(function (p) {
+            if (p.mode === "processing" && String(p.workerName || p.ingredients || "").trim() === wName && !p.wagePaid) {
+              p.wagePaid = true;
+              count++;
+            }
+          });
+          if (count > 0) {
+            saveState(); render(); notify(wName + " ගේ Processing කුලිය ගෙවූ ලෙස සටහන් කළා.");
+          }
+          return;
+        }
         var dateQuick = event.target.closest("[data-date-quick]");
         if (dateQuick) {
           var mode = dateQuick.dataset.dateQuick;
@@ -8247,6 +8421,7 @@
         if (action.dataset.action === "reconcile-stock") openStockReconcileForm();
         if (action.dataset.action === "processing") openProcessingForm(action.dataset.rawId);
         if (action.dataset.action === "expense") openExpenseForm();
+        if (action.dataset.action === "expense-categories") openExpenseCategoriesModal();
         if (action.dataset.action === "product") openProductForm();
         if (action.dataset.action === "preset-products") addPresetProducts();
       });
@@ -8314,7 +8489,11 @@
         button.disabled = true;
         apiRequest("/api/users", {
           method: "POST",
-          body: JSON.stringify({ username: form.elements.username.value, password: form.elements.password.value })
+          body: JSON.stringify({
+            username: form.elements.username.value,
+            password: form.elements.password.value,
+            role: form.elements.role ? form.elements.role.value : "staff"
+          })
         }).then(function () {
           form.reset();
           return refreshManagedUsers();
@@ -8364,6 +8543,21 @@
         state.repCommissionPct = Number.isFinite(val) && val >= 0 ? val : 0;
         saveState();
         renderRepPerformance();
+      });
+      document.getElementById("proc-default-rate").addEventListener("change", function (event) {
+        var val = Number(event.target.value);
+        state.processingRatePerPacket = Number.isFinite(val) && val >= 0 ? val : 0;
+        saveState();
+        notify("Processing packet 1ක ගාන යාවත්කාලීන කළා.");
+      });
+      document.getElementById("staff-permissions-box").addEventListener("change", function (event) {
+        var cb = event.target.closest("[data-staff-perm]");
+        if (!cb) return;
+        state.staffPermissions = getStaffPermissions();
+        state.staffPermissions[cb.dataset.staffPerm] = cb.checked;
+        saveState();
+        applyRoleView();
+        notify("Staff අවසර යාවත්කාලීන කළා.");
       });
       document.getElementById("yield-product").addEventListener("change", renderKgEstimate);
       document.getElementById("yield-kilos").addEventListener("input", renderKgEstimate);

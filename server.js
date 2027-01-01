@@ -118,6 +118,13 @@ function requireOwner(req, res, next) {
   next();
 }
 
+function requireManagerOrOwner(req, res, next) {
+  if (req.user.role !== "owner" && req.user.role !== "manager") {
+    return res.status(403).json({ error: "owner_required" });
+  }
+  next();
+}
+
 function publicUser(user) {
   return { id: user.id, username: user.username, role: user.role, isActive: user.is_active, createdAt: user.created_at };
 }
@@ -162,7 +169,7 @@ async function initializeDatabase() {
       id TEXT PRIMARY KEY,
       username TEXT NOT NULL UNIQUE,
       password_hash TEXT NOT NULL,
-      role TEXT NOT NULL CHECK (role IN ('owner', 'staff')),
+      role TEXT NOT NULL CHECK (role IN ('owner', 'manager', 'staff')),
       is_active BOOLEAN NOT NULL DEFAULT TRUE,
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
@@ -203,6 +210,7 @@ async function initializeDatabase() {
       created_at TIMESTAMPTZ NOT NULL DEFAULT NOW()
     );
   `);
+  await pool.query("ALTER TABLE users DROP CONSTRAINT IF EXISTS users_role_check; ALTER TABLE users ADD CONSTRAINT users_role_check CHECK (role IN ('owner', 'manager', 'staff'));");
   await pool.query("DELETE FROM sessions WHERE expires_at <= NOW()");
 
   const username = normalizeUsername(process.env.BOOTSTRAP_OWNER_USERNAME);
@@ -347,22 +355,93 @@ app.post("/api/state/import", requireSameOrigin, requireAuth, requireOwner, asyn
   return writeBusinessState(req, res, true);
 }));
 
-app.get("/api/users", requireSameOrigin, requireAuth, requireOwner, asyncRoute(async function (req, res) {
+app.get("/api/daily-sales", requireSameOrigin, requireAuth, asyncRoute(async function (req, res) {
+  await ensureBusinessState();
+  const result = await pool.query("SELECT data FROM business_state WHERE id = 1");
+  const state = result.rows[0].data;
+  const sales = Array.isArray(state.sales) ? state.sales : [];
+  const collections = Array.isArray(state.collections) ? state.collections : [];
+  const openingPosition = state.openingPosition || null;
+  const cutoverDate = openingPosition && String(openingPosition.date || "");
+
+  const dailySales = Object.create(null);
+  sales.forEach(function (sale) {
+    if (!sale || typeof sale !== "object") return;
+    const date = String(sale.date || "").slice(0, 10);
+    if (!date) return;
+    if (cutoverDate && date < cutoverDate && !sale.isOpeningBalance) return;
+    if (sale.isOpeningBalance) return;
+    if (!dailySales[date]) {
+      dailySales[date] = { date: date, total: 0, cashTotal: 0, creditTotal: 0, paidTotal: 0, count: 0 };
+    }
+    const total = Number(sale.total) || 0;
+    const paid = sale.paymentMode === "credit" ? Number(sale.paidAmount) || 0 : total;
+    dailySales[date].total += total;
+    dailySales[date].paidTotal += paid;
+    dailySales[date].count += 1;
+    if (sale.paymentMode === "credit") {
+      dailySales[date].creditTotal += total;
+    } else {
+      dailySales[date].cashTotal += total;
+    }
+  });
+
+  const dailyCollections = Object.create(null);
+  collections.forEach(function (collection) {
+    if (!collection || typeof collection !== "object") return;
+    const date = String(collection.date || "").slice(0, 10);
+    if (!date) return;
+    if (cutoverDate && date < cutoverDate) return;
+    if (!dailyCollections[date]) dailyCollections[date] = 0;
+    dailyCollections[date] += Number(collection.amount) || 0;
+  });
+
+  const days = Object.keys(dailySales).sort().map(function (date) {
+    const day = dailySales[date];
+    return {
+      date: day.date,
+      total: day.total,
+      cashTotal: day.cashTotal,
+      creditTotal: day.creditTotal,
+      paidTotal: day.paidTotal,
+      collected: dailyCollections[date] || 0,
+      count: day.count
+    };
+  });
+
+  const totals = days.reduce(function (acc, day) {
+    acc.total += day.total;
+    acc.cashTotal += day.cashTotal;
+    acc.creditTotal += day.creditTotal;
+    acc.paidTotal += day.paidTotal;
+    acc.collected += day.collected;
+    acc.count += day.count;
+    return acc;
+  }, { total: 0, cashTotal: 0, creditTotal: 0, paidTotal: 0, collected: 0, count: 0 });
+
+  res.json({ dailySales: days, totals: totals });
+}));
+
+app.get("/api/users", requireSameOrigin, requireAuth, requireManagerOrOwner, asyncRoute(async function (req, res) {
   const result = await pool.query(
     "SELECT id, username, role, is_active, created_at FROM users ORDER BY role, username"
   );
   res.json({ users: result.rows.map(publicUser) });
 }));
 
-app.post("/api/users", requireSameOrigin, requireAuth, requireOwner, asyncRoute(async function (req, res) {
+app.post("/api/users", requireSameOrigin, requireAuth, requireManagerOrOwner, asyncRoute(async function (req, res) {
   const username = normalizeUsername(req.body && req.body.username);
   const password = String(req.body && req.body.password || "");
+  const requestedRole = req.body && req.body.role === "manager" ? "manager" : "staff";
+  if (requestedRole === "manager" && req.user.role !== "owner") {
+    return res.status(403).json({ error: "owner_required" });
+  }
   if (!validUsername(username)) return res.status(400).json({ error: "invalid_username" });
   if (password.length < 12 || password.length > 128) return res.status(400).json({ error: "invalid_password" });
   try {
     const result = await pool.query(
-      "INSERT INTO users (id, username, password_hash, role) VALUES ($1, $2, $3, 'staff') RETURNING id, username, role, is_active, created_at",
-      [crypto.randomUUID(), username, await hashPassword(password)]
+      "INSERT INTO users (id, username, password_hash, role) VALUES ($1, $2, $3, $4) RETURNING id, username, role, is_active, created_at",
+      [crypto.randomUUID(), username, await hashPassword(password), requestedRole]
     );
     res.status(201).json({ user: publicUser(result.rows[0]) });
   } catch (error) {
@@ -371,11 +450,12 @@ app.post("/api/users", requireSameOrigin, requireAuth, requireOwner, asyncRoute(
   }
 }));
 
-app.patch("/api/users/:id", requireSameOrigin, requireAuth, requireOwner, asyncRoute(async function (req, res) {
+app.patch("/api/users/:id", requireSameOrigin, requireAuth, requireManagerOrOwner, asyncRoute(async function (req, res) {
   if (typeof req.body.isActive !== "boolean") return res.status(400).json({ error: "invalid_account_status" });
+  const allowedRoles = req.user.role === "owner" ? ["staff", "manager"] : ["staff"];
   const result = await pool.query(
-    "UPDATE users SET is_active = $1 WHERE id = $2 AND role = 'staff' RETURNING id, username, role, is_active, created_at",
-    [req.body.isActive, req.params.id]
+    "UPDATE users SET is_active = $1 WHERE id = $2 AND role = ANY($3::text[]) RETURNING id, username, role, is_active, created_at",
+    [req.body.isActive, req.params.id, allowedRoles]
   );
   if (!result.rowCount) return res.status(404).json({ error: "staff_account_not_found" });
   if (!req.body.isActive) await pool.query("DELETE FROM sessions WHERE user_id = $1", [req.params.id]);
