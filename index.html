@@ -4042,9 +4042,29 @@
 
       }
 
+      function productsSortedByMovement() {
+        var monthSold = Object.create(null);
+        var allSold = Object.create(null);
+        state.sales.forEach(function (s) {
+          if (isOpeningBalanceSale(s) || !s.productId) return;
+          var q = Number(s.quantity) || 0;
+          allSold[s.productId] = (allSold[s.productId] || 0) + q;
+          if (s.date && monthKey(s.date) === monthFilter) {
+            monthSold[s.productId] = (monthSold[s.productId] || 0) + q;
+          }
+        });
+        return state.products.slice().sort(function (a, b) {
+          var aDead = (allSold[a.id] || 0) === 0 ? 1 : 0;
+          var bDead = (allSold[b.id] || 0) === 0 ? 1 : 0;
+          if (aDead !== bDead) return aDead - bDead;
+          return (monthSold[b.id] || 0) - (monthSold[a.id] || 0) ||
+            (allSold[b.id] || 0) - (allSold[a.id] || 0) ||
+            a.name.localeCompare(b.name);
+        });
+      }
       function renderStock() {
         var staff = isStaffUser();
-        var stocked = state.products.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
+        var stocked = productsSortedByMovement();
         var ovStockEl = document.getElementById("overview-stock-table");
         if (ovStockEl) {
           var totPacks = 0;
@@ -4113,15 +4133,16 @@
         document.getElementById("processing-table").innerHTML = table(["දිනය", "සකසූ වර්ගය (50 / 100)", "සකසූ ප්‍රමාණය", "වැය වූ අමු kg", "Yield / අපතේ", "සැකසූ කෙනා / සටහන", ""], procRows, "මෙම මාසයේ Processing සටහන් නැත.");
       }
       function renderProducts() {
+        var orderedProducts = productsSortedByMovement();
         var estimateProduct = document.getElementById("yield-product");
         var selectedProductId = estimateProduct.value;
-        estimateProduct.innerHTML = state.products.map(function (p) {
+        estimateProduct.innerHTML = orderedProducts.map(function (p) {
           return '<option value="' + esc(p.id) + '">' + esc(p.name) + " — " + p.packGrams + " g</option>";
         }).join("");
-        estimateProduct.disabled = state.products.length === 0;
-        if (state.products.some(function (p) { return p.id === selectedProductId; })) estimateProduct.value = selectedProductId;
-        else if (state.products.length) estimateProduct.value = state.products[0].id;
-        document.getElementById("products-table").innerHTML = table(["වර්ගයේ නම", "නිෂ්පාදනය", "packet එකකට අමුද්‍රව්‍ය", "set එකකට packet", "එක් set එකේ ආදායම", "කඩේට දෙන packet මිල", "packet තොගය", "අමු kg", "ඒකක පිරිවැය"], state.products.map(function (p) {
+        estimateProduct.disabled = orderedProducts.length === 0;
+        if (orderedProducts.some(function (p) { return p.id === selectedProductId; })) estimateProduct.value = selectedProductId;
+        else if (orderedProducts.length) estimateProduct.value = orderedProducts[0].id;
+        document.getElementById("products-table").innerHTML = table(["වර්ගයේ නම", "නිෂ්පාදනය", "packet එකකට අමුද්‍රව්‍ය", "set එකකට packet", "එක් set එකේ ආදායම", "කඩේට දෙන packet මිල", "packet තොගය", "අමු kg", "ඒකක පිරිවැය"], orderedProducts.map(function (p) {
           return "<tr><td class=\"product-name\">" + esc(p.name) + ' <button class="button secondary small" type="button" data-edit-product="' + esc(p.id) + '">✏️ සකසන්න</button>' + "</td><td>" + (p.source === "homemade" ? "ගෙදර හදන" : "මිලදී ගන්නා") + "</td><td>" + p.packGrams + " g</td><td>" + p.setSize + "</td><td><strong>" + money(p.setSize * p.price) + "</strong></td><td>" + money(p.price) + "</td><td class=\"" + (p.stock <= 10 ? "stock-low" : "") + "\">" + p.stock + "</td><td>" + p.rawStockKg.toFixed(2) + "</td><td>" + money(p.unitCost) + "</td></tr>";
         }), "ඔබගේ නිෂ්පාදන වර්ග මෙහි එක් කරන්න.");
         renderKgEstimate();
@@ -4272,9 +4293,7 @@
           soldByProd[s.productId] = (soldByProd[s.productId] || 0) + (Number(s.quantity) || 0);
           revByProd[s.productId] = (revByProd[s.productId] || 0) + (Number(s.total) || 0);
         });
-        var ranked = state.products.slice().sort(function (a, b) {
-          return (soldByProd[b.id] || 0) - (soldByProd[a.id] || 0);
-        });
+        var ranked = productsSortedByMovement();
         var rows = ranked.map(function (p, idx) {
           var sold = soldByProd[p.id] || 0;
           var rev = revByProd[p.id] || 0;
