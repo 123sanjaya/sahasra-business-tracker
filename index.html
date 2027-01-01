@@ -4720,7 +4720,7 @@
           '<div id="edit-sale-new-shop" class="field full hidden"><label for="field-editNewShop">අලුත් කඩේ නම</label><input id="field-editNewShop" maxlength="60" name="newShop" placeholder="අලුත් කඩේ නම"></div>' +
           field("වර්ගය", "productId", '<select name="productId" required>' + prodOpts + "</select>", true) +
           field("packet ගණන", "quantity", '<input required type="number" min="1" step="1" name="quantity" value="' + sale.quantity + '">') +
-          field("මුළු මුදල (Rs)", "total", '<input required type="number" min="0.01" step="0.01" name="total" value="' + sale.total + '">') +
+          field("මුළු මුදල (Rs)", "total", '<input required type="number" min="0" step="0.01" name="total" value="' + sale.total + '">') +
           field("ගෙවීමේ ක්‍රමය", "paymentMode", '<select name="paymentMode"><option value="cash">අත්පිට මුදල්</option><option value="credit">ණයට</option></select>') +
           field("විකුණුම් දිනයේ ලැබුණු මුදල (Rs)", "paidAmount", '<input type="number" min="0" step="0.01" name="paidAmount" value="' + (Number(sale.paidAmount) || 0) + '">', false, collectedHint)
         );
@@ -4765,7 +4765,7 @@
           var newProd = state.products.find(function (p) { return p.id === form.elements.productId.value; });
           var newQty = Number(form.elements.quantity.value);
           var newTotal = Number(form.elements.total.value);
-          if (!newProd || !Number.isInteger(newQty) || newQty <= 0 || !Number.isFinite(newTotal) || newTotal <= 0) {
+          if (!newProd || !Number.isInteger(newQty) || newQty <= 0 || !Number.isFinite(newTotal) || newTotal < 0) {
             return showError("වර්ගය, packet ගණන සහ මුළු මුදල නිවැරදිව ඇතුළත් කරන්න.");
           }
           var newPayMode = form.elements.paymentMode.value;
