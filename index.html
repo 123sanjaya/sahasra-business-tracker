@@ -4645,8 +4645,15 @@
             state.sales.forEach(function (sale) {
               if (String(sale.shop || "").trim() === oldName) sale.shop = newName;
             });
+            if (Array.isArray(state.returns)) {
+              state.returns.forEach(function (ret) {
+                if (String(ret.shop || "").trim() === oldName) ret.shop = newName;
+              });
+            }
             if (Array.isArray(state.shops)) {
-              state.shops = state.shops.map(function (n) { return String(n || "").trim() === oldName ? newName : n; });
+              state.shops = Array.from(new Set(state.shops.map(function (n) {
+                return String(n || "").trim() === oldName ? newName : String(n || "").trim();
+              }).filter(Boolean)));
             }
             if (state.shopMeta && state.shopMeta[oldName]) delete state.shopMeta[oldName];
           }
