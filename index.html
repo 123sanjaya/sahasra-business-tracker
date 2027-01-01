@@ -2089,6 +2089,15 @@
             </div>
             <div id="raw-monthly-summary" class="table-wrap"></div>
           </section>
+          <section class="panel" id="stock-yield-sales-panel" data-owner-only="true" style="margin-bottom:16px">
+            <div class="panel-heading">
+              <div>
+                <h3>තොග ප්‍රමාණය අනුව ඇස්තමේන්තුගත vs සැබෑ විකුණුම්</h3>
+                <p>එක් Card එකකට යන ග්‍රෑම් ප්‍රමාණය අනුව මේ මාසයේ ගත්ත තොගයෙන් සෑදිය හැකි Card ගණන, ඇස්තමේන්තුගත විකුණුම් මුදල, සහ සැබෑ විකුණුම් අතර වෙනස</p>
+              </div>
+            </div>
+            <div id="stock-yield-sales-summary" class="table-wrap"></div>
+          </section>
           <section class="panel" data-owner-only="true" style="margin-bottom:16px">
             <div class="panel-heading">
               <div>
@@ -3659,6 +3668,67 @@
           rawSummaryRows.push('<tr style="background:#f7faf6;font-weight:800"><td>මුළු එකතුව (Total)</td><td>' + totMonthKg.toFixed(2) + ' kg</td><td>' + money(totMonthCost) + '</td><td>' + totRawKg.toFixed(2) + ' kg</td><td>' + totAllKg.toFixed(2) + ' kg</td></tr>');
         }
         document.getElementById("raw-monthly-summary").innerHTML = table(["වර්ගය", "මේ මාසයේ ගත්ත (kg)", "මේ මාසයේ වියදම", "Processing නොකළ ඉතිරි (kg)", "මුළු කාලයේ ගත්ත (kg)"], rawSummaryRows, "මිලදී ගැනීම් සටහන් නැත.");
+
+        var yieldEl = document.getElementById("stock-yield-sales-summary");
+        if (yieldEl) {
+          var yieldMap = Object.create(null);
+          function ensureYield(bName) {
+            if (!yieldMap[bName]) yieldMap[bName] = { name: bName, monthKg: 0, gramsPerCard: 0, cardPrice: 800, actualCards: 0, actualSales: 0, remPacks: 0, remRawKg: 0, remSaleVal: 0 };
+            return yieldMap[bName];
+          }
+          state.products.forEach(function (p) {
+            var bName = baseProductName(p.name);
+            var y = ensureYield(bName);
+            var setSize = Number(p.setSize) === 20 ? 20 : 10;
+            var gPerCard = (Number(p.packGrams) || 0) * setSize;
+            var cPrice = (Number(p.price) || 0) * setSize;
+            if (!y.gramsPerCard || setSize === 10) {
+              if (gPerCard > 0) y.gramsPerCard = gPerCard;
+              if (cPrice > 0) y.cardPrice = cPrice;
+            }
+            y.remPacks += (Number(p.stock) || 0);
+            y.remRawKg += (Number(p.rawStockKg) || 0);
+            y.remSaleVal += (Number(p.stock) || 0) * (Number(p.price) || 0);
+          });
+          selected(state.purchases).filter(function (p) { return p.mode === "bulk"; }).forEach(function (p) {
+            var y = ensureYield(baseProductName(productName(p.productId)));
+            y.monthKg += (Number(p.kilos) || 0);
+          });
+          selected(state.sales).filter(function (s) { return !isOpeningBalanceSale(s); }).forEach(function (s) {
+            var prod = state.products.find(function (p) { return p.id === s.productId; });
+            var bName = baseProductName(prod ? prod.name : productName(s.productId));
+            var y = ensureYield(bName);
+            var setSize = prod && Number(prod.setSize) === 20 ? 20 : 10;
+            y.actualCards += (Number(s.quantity) || 0) / setSize;
+            y.actualSales += (Number(s.total) || 0);
+          });
+          var yList = Object.keys(yieldMap).map(function (k) { return yieldMap[k]; })
+            .filter(function (y) { return y.monthKg > 0 || y.actualSales > 0; })
+            .sort(function (a, b) { return b.monthKg - a.monthKg || b.actualSales - a.actualSales; });
+          var totEstCards = 0, totEstVal = 0, totActCards = 0, totActVal = 0;
+          var yRows = yList.map(function (y) {
+            var estCards = y.gramsPerCard > 0 ? (y.monthKg * 1000) / y.gramsPerCard : 0;
+            var estVal = estCards * y.cardPrice;
+            var diff = y.actualSales - estVal;
+            totEstCards += estCards;
+            totEstVal += estVal;
+            totActCards += y.actualCards;
+            totActVal += y.actualSales;
+            var gText = y.gramsPerCard > 0 ? (y.gramsPerCard + " g") : "—";
+            var diffCls = diff < -1 ? "profit-negative" : (diff > 1 ? "profit-positive" : "");
+            var diffStr = (diff >= 0 ? "+" : "") + money(diff);
+            return "<tr><td class=\"product-name\">" + esc(y.name) + "</td><td>" + y.monthKg.toFixed(2) + " kg</td><td>" + gText + "</td><td><strong>" + estCards.toFixed(1) + " card</strong></td><td><strong>" + money(estVal) + "</strong></td><td>" + y.actualCards.toFixed(1) + " card · <strong>" + money(y.actualSales) + "</strong></td><td class=\"" + diffCls + "\"><strong>" + diffStr + "</strong></td></tr>";
+          });
+          if (yRows.length) {
+            var totDiff = totActVal - totEstVal;
+            yRows.push('<tr style="background:#f7faf6;font-weight:800"><td>මුළු එකතුව (Total)</td><td>' + totMonthKg.toFixed(2) + ' kg</td><td>—</td><td>' + totEstCards.toFixed(1) + ' card</td><td>' + money(totEstVal) + '</td><td>' + totActCards.toFixed(1) + ' card · ' + money(totActVal) + '</td><td class="' + (totDiff < -1 ? "profit-negative" : "profit-positive") + '">' + (totDiff >= 0 ? "+" : "") + money(totDiff) + '</td></tr>');
+          }
+          yieldEl.innerHTML = table(
+            ["වර්ගය", "මේ මාසයේ ගත්ත (kg)", "Card 1ක බර", "සෑදිය හැකි Card", "ඇස්තමේන්තුගත මිල", "සැබෑ විකුණුම් (Actual)", "වෙනස (Actual − Est.)"],
+            yRows,
+            "මේ මාසයේ තොග මිලදී ගැනීම් හෝ විකුණුම් නැත."
+          );
+        }
 
         var supplierStats = Object.create(null);
         selected(state.purchases).filter(function (p) { return p.mode === "bulk"; }).forEach(function (p) {
