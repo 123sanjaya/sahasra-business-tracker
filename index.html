@@ -2961,9 +2961,7 @@
       }
       function renderCards() {
         var data = dataForMonth();
-        var openingPayables = state.openingPosition && Array.isArray(state.openingPosition.payables)
-          ? totalSupplierPayables()
-          : 0;
+        var openingPayables = totalSupplierPayables();
         var currentStockSaleValue = state.products.reduce(function (total, p) {
           return total + (Number(p.stock) || 0) * (Number(p.price) || 0);
         }, 0);
@@ -3803,14 +3801,6 @@
 
         var openingPosition = state.openingPosition;
 
-        if (!openingPosition || openingPosition.date > today()) {
-
-          notify("Supplier opening balance සක්‍රිය වූ පසු පමණක් ගෙවීම් සටහන් කළ හැක.");
-
-          return;
-
-        }
-
         var existing = paymentId ? state.supplierPayments.find(function (item) { return item.id === paymentId; }) : null;
 
         if (existing) {
@@ -3818,6 +3808,14 @@
           payableId = existing.payableId;
 
           payableType = existing.payableType || (remainingSupplierPayables().some(function (item) { return item.type === "opening" && item.id === existing.payableId; }) ? "opening" : "purchase");
+
+        }
+
+        if (payableType === "opening" && (!openingPosition || openingPosition.date > today())) {
+
+          notify("Supplier opening balance සක්‍රිය වූ පසු පමණක් ගෙවීම් සටහන් කළ හැක.");
+
+          return;
 
         }
 
