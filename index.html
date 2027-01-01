@@ -3208,7 +3208,7 @@
         var grossProfit = totalRevenue - cogs;
         var otherExpenses = data.otherExpenses;
         var netProfit = grossProfit - otherExpenses;
-        var totalExpenditureDisplay = totalPurchases + procFee + otherExpenses;
+        var netCostAndExpenditure = openingInv + totalPurchases + procFee + otherExpenses - closingStockVal;
 
         var salesByProd = Object.create(null);
         data.sales.forEach(function (s) {
@@ -3250,6 +3250,8 @@
         if (procFee > 0) {
           expLines.unshift("<tr><td>Processing Charges (සැකසුම් කුලිය)</td><td style=\"text-align:right\">" + money(procFee) + "</td></tr>");
         }
+        var stockAdjustLinesTop = openingInv > 0 ? ['<tr><td>ආරම්භක තොගය — Opening Stock (+)</td><td style="text-align:right">' + money(openingInv) + '</td></tr>'] : [];
+        var stockAdjustLinesBottom = ['<tr><td>අවසාන ඉතිරි තොගය — Closing Stock (' + closingPacks + ' packet + ' + closingRawKg.toFixed(2) + ' kg) (−)</td><td style="text-align:right;color:var(--green-dark)"><strong>− ' + money(closingStockVal) + '</strong></td></tr>'];
 
         var mParts = monthFilter.split("-");
         var mLabel = (monthNames[Number(mParts[1]) - 1] || monthFilter) + " " + mParts[0];
@@ -3261,7 +3263,7 @@
           '<div class="muted" style="font-size:11px">දිනය: ' + today() + '</div></div>' +
           '<div class="ie-summary-grid">' +
           '<div class="ie-stat"><span>Total Income (මුළු ආදායම)</span><strong>' + money(totalRevenue) + '</strong></div>' +
-          '<div class="ie-stat"><span>Cost of Goods Sold (COGS)</span><strong>' + money(cogs) + '</strong></div>' +
+          '<div class="ie-stat"><span>Cost of Goods Sold (Processing ඇතුළුව)</span><strong>' + money(cogs) + '</strong></div>' +
           '<div class="ie-stat"><span>Gross Profit (දළ ලාභය)</span><strong style="color:var(--green-dark)">' + money(grossProfit) + '</strong></div>' +
           '<div class="ie-stat"><span>Processing Charges (සැකසුම් කුලිය)</span><strong>' + money(procFee) + '</strong></div>' +
           '<div class="ie-stat"><span>Operating Expenditure (වෙනත් වියදම්)</span><strong>' + money(otherExpenses) + '</strong></div>' +
@@ -3273,13 +3275,12 @@
           '<table><tbody>' + (salesLines.join("") || '<tr><td colspan="2" class="muted">විකුණුම් නැත</td></tr>') +
           '<tr style="background:#f7faf6;font-weight:800"><td>මුළු ආදායම (Total Income)</td><td style="text-align:right">' + money(totalRevenue) + '</td></tr>' +
           '</tbody></table>' +
-          '<p class="hint" style="margin-top:8px">Opening Stock: <strong>' + money(openingInv) + '</strong> · Closing Stock (−): <strong>' + money(closingStockVal) + '</strong></p>' +
           '</div>' +
           '<div>' +
-          '<h4 style="margin:0 0 8px;color:var(--red);border-bottom:1px solid var(--line);padding-bottom:6px">වියදම් හා මිලදී ගැනීම් (Expenditure)</h4>' +
+          '<h4 style="margin:0 0 8px;color:var(--red);border-bottom:1px solid var(--line);padding-bottom:6px">වියදම් හා පිරිවැය (Cost &amp; Expenditure)</h4>' +
           '<table><tbody>' +
-          (purchLines.concat(expLines).join("") || '<tr><td colspan="2" class="muted">වියදම් හෝ මිලදී ගැනීම් නැත</td></tr>') +
-          '<tr style="background:#f7faf6;font-weight:800"><td>මුළු මිලදී ගැනීම් + වියදම්</td><td style="text-align:right">' + money(totalExpenditureDisplay) + '</td></tr>' +
+          stockAdjustLinesTop.concat(purchLines, expLines, stockAdjustLinesBottom).join("") +
+          '<tr style="background:#f7faf6;font-weight:800"><td>ශුද්ධ පිරිවැය හා වියදම් (Net Cost &amp; Expenses)</td><td style="text-align:right">' + money(netCostAndExpenditure) + '</td></tr>' +
           '</tbody></table>' +
           '</div>' +
           '</div>' +
