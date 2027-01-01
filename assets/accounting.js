@@ -471,6 +471,13 @@
     return Object.keys(perms).every(function (k) { return typeof perms[k] === "boolean"; });
   }
 
+  function validUserPermissions(userPerms) {
+    if (!userPerms || typeof userPerms !== "object" || Array.isArray(userPerms)) return false;
+    return Object.keys(userPerms).every(function (uid) {
+      return validStaffPermissions(userPerms[uid]);
+    });
+  }
+
   function validLedgerState(state) {
     if (!state || typeof state !== "object" || Array.isArray(state)) return false;
     return validProducts(state.products) &&
@@ -482,6 +489,7 @@
       validShopMeta(state.shopMeta) &&
       (typeof state.expenseCategories === "undefined" || validExpenseCategories(state.expenseCategories)) &&
       (typeof state.staffPermissions === "undefined" || validStaffPermissions(state.staffPermissions)) &&
+      (typeof state.userPermissions === "undefined" || validUserPermissions(state.userPermissions)) &&
       (typeof state.processingRatePerPacket === "undefined" || nonNegativeNumber(state.processingRatePerPacket)) &&
       (typeof state.returns === "undefined" || validReturns(state.returns)) &&
       (typeof state.deliveries === "undefined" || validDeliveries(state.deliveries, state.sales)) &&

@@ -3150,10 +3150,15 @@
       function isStrictOwner() {
         return !isCloudMode || (currentUser && currentUser.role === "owner");
       }
-      function getStaffPermissions() {
+      function getStaffPermissions(userId) {
         var defaults = { canViewStock: true, canProcess: false, canAddExpense: false, canEditSales: true, canViewReports: false };
-        var saved = state.staffPermissions && typeof state.staffPermissions === "object" ? state.staffPermissions : {};
-        return Object.assign({}, defaults, saved);
+        var globalSaved = state.staffPermissions && typeof state.staffPermissions === "object" ? state.staffPermissions : {};
+        var merged = Object.assign({}, defaults, globalSaved);
+        var uid = userId || (currentUser && currentUser.id);
+        if (uid && state.userPermissions && state.userPermissions[uid]) {
+          return Object.assign({}, merged, state.userPermissions[uid]);
+        }
+        return merged;
       }
       function applyRoleView() {
         var staff = isStaffUser();
@@ -4962,11 +4967,25 @@
         var userRows = managedUsers.map(function (user) {
           var action = user.isActive ? "අක්‍රිය කරන්න" : "සක්‍රිය කරන්න";
           var canToggle = user.role === "staff" || (user.role === "manager" && isOwnerOnly);
+          var permBtn = user.role === "staff"
+            ? '<button class="button secondary small" type="button" data-user-perms="' + esc(user.id) + '" data-username="' + esc(user.username) + '">⚙ අවසර</button> '
+            : "";
           var control = canToggle
-            ? '<button class="button secondary small" type="button" data-toggle-user="' + esc(user.id) + '" data-active="' + String(user.isActive) + '">' + action + "</button>"
+            ? (permBtn + '<button class="button secondary small" type="button" data-toggle-user="' + esc(user.id) + '" data-active="' + String(user.isActive) + '">' + action + "</button>")
             : "—";
           var uRole = user.role === "owner" ? "Admin (Owner)" : (user.role === "manager" ? "Manager" : "Staff");
-          return '<tr class="user-row"><td class="product-name">' + esc(user.username) + "</td><td>" + uRole + "</td><td>" + (user.isActive ? "සක්‍රිය" : "අක්‍රිය") + "</td><td>" + control + "</td></tr>";
+          var permBadges = "";
+          if (user.role === "staff") {
+            var up = getStaffPermissions(user.id);
+            var activePerms = [];
+            if (up.canViewStock) activePerms.push("තොග");
+            if (up.canProcess) activePerms.push("Processing");
+            if (up.canAddExpense) activePerms.push("වියදම්");
+            if (up.canEditSales) activePerms.push("විකුණුම් Edit");
+            if (up.canViewReports) activePerms.push("වාර්තා");
+            permBadges = '<div class="muted" style="font-size:11px;margin-top:2px">' + (activePerms.length ? activePerms.join(" · ") : "විකුණුම් පමණයි") + "</div>";
+          }
+          return '<tr class="user-row"><td class="product-name">' + esc(user.username) + permBadges + "</td><td>" + uRole + "</td><td>" + (user.isActive ? "සක්‍රිය" : "අක්‍රිය") + "</td><td>" + control + "</td></tr>";
         });
         document.getElementById("users-table").innerHTML = table(["පරිශීලක නාමය", "භූමිකාව", "තත්ත්වය", ""], userRows, "සේවක ගිණුම් නැත.");
         var permsBox = document.getElementById("staff-permissions-box");
@@ -4985,6 +5004,29 @@
         }
       }
 
+      function openUserPermissionsModal(userId, username) {
+        var perms = getStaffPermissions(userId);
+        var permMeta = [
+          { key: "canViewStock", label: "තොග පිටුව බැලීම" },
+          { key: "canProcess", label: "Processing කිරීම" },
+          { key: "canAddExpense", label: "වියදම් දැමීම" },
+          { key: "canEditSales", label: "විකුණුම් සැකසීම" },
+          { key: "canViewReports", label: "වාර්තා බැලීම" }
+        ];
+        var checksHtml = permMeta.map(function (pm) {
+          return '<label class="bill-item" style="justify-content:flex-start;gap:10px;cursor:pointer"><input type="checkbox" name="' + pm.key + '"' + (perms[pm.key] ? " checked" : "") + ' style="width:auto"><span>' + pm.label + "</span></label>";
+        }).join("");
+        openModal(username + " — අවසර සැකසීම", '<form id="entry-form"><div class="bill-list">' + checksHtml + '</div><div class="modal-foot"><button type="button" class="button secondary" data-close>අවලංගු කරන්න</button><button type="submit" class="button">සුරකින්න</button></div></form>');
+        var form = document.getElementById("entry-form");
+        form.addEventListener("submit", function (event) {
+          event.preventDefault();
+          if (!state.userPermissions || typeof state.userPermissions !== "object") state.userPermissions = {};
+          var next = {};
+          permMeta.forEach(function (pm) { next[pm.key] = Boolean(form.elements[pm.key].checked); });
+          state.userPermissions[userId] = next;
+          saveState(); closeModal(); render(); notify(username + " ගේ අවසර යාවත්කාලීන කළා.");
+        });
+      }
       function suggestedCutoverDate() {
         var latestMonth = monthKey(new Date());
         var entries = state.sales.filter(function (sale) { return !isOpeningBalanceSale(sale); })
@@ -8329,6 +8371,11 @@
         var cutoverRemove = event.target.closest("[data-cutover-remove]");
         if (cutoverRemove) {
           cutoverRemove.closest("[data-cutover-row]").remove();
+          return;
+        }
+        var userPermsBtn = event.target.closest("[data-user-perms]");
+        if (userPermsBtn) {
+          openUserPermissionsModal(userPermsBtn.dataset.userPerms, userPermsBtn.dataset.username || "Staff");
           return;
         }
         var toggleUser = event.target.closest("[data-toggle-user]");
