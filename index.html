@@ -2620,6 +2620,15 @@
               </div>
               <div class="management-form">
                 <button id="export-button" class="button secondary" type="button">Backup එක බාගන්න</button>
+                <div class="field" style="margin-top:4px">
+                  <label for="auto-backup-freq">ස්වයංක්‍රීය JSON Backup (මෙම උපාංගයට)</label>
+                  <select id="auto-backup-freq">
+                    <option value="off">අක්‍රියයි (Manual පමණි)</option>
+                    <option value="daily">දිනපතා Auto-Download</option>
+                    <option value="weekly">සතිපතා Auto-Download</option>
+                  </select>
+                  <p id="auto-backup-status" class="hint">Server එකේ දිනපතා auto-backup දැනටමත් සක්‍රියයි.</p>
+                </div>
                 <button id="dash-install-btn" class="button hidden" type="button">📲 Phone එකට App එක Install
                   කරන්න</button>
                 <p id="ios-install-hint" class="hint hidden">iPhone / iPad (Safari): Share (⬆) ඔබා <strong>"Add to Home
@@ -3167,6 +3176,24 @@
           navigate("sales");
         }
       }
+      function maybeRunAutoBackup() {
+        if (!isAdminUser()) return;
+        try {
+          var freq = localStorage.getItem(STORE_KEY + ":autoBackupFreq") || "off";
+          if (freq !== "daily" && freq !== "weekly") return;
+          var lastAt = localStorage.getItem(STORE_KEY + ":lastAutoBackup") || "";
+          var todayStr = today();
+          if (lastAt) {
+            var diffDays = daysBetween(lastAt, todayStr);
+            if (freq === "daily" && diffDays < 1) return;
+            if (freq === "weekly" && diffDays < 7) return;
+          }
+          localStorage.setItem(STORE_KEY + ":lastAutoBackup", todayStr);
+          downloadBackup();
+        } catch (err) {
+          console.error("Auto-backup failed:", err);
+        }
+      }
       function showApplication() {
         syncPublicLoginButtons();
         document.getElementById("login-modal").classList.add("hidden");
@@ -3177,6 +3204,7 @@
           ? "Cloud database · " + currentUser.username + " (" + roleText + ")"
           : "Local mode: දත්ත මෙම browser එකේ පමණක් සුරැකේ.";
         applyRoleView();
+        setTimeout(maybeRunAutoBackup, 1500);
       }
       async function signIn(username, password) {
         var result = await apiRequest("/api/login", {
@@ -4914,6 +4942,16 @@
         var roleField = document.getElementById("staff-role-field");
         if (roleField) roleField.classList.toggle("hidden", !isOwnerOnly);
         document.getElementById("import-control").classList.toggle("hidden", isCloudMode && !isOwnerOnly);
+        var autoFreqEl = document.getElementById("auto-backup-freq");
+        var autoStatusEl = document.getElementById("auto-backup-status");
+        if (autoFreqEl) {
+          var freq = localStorage.getItem(STORE_KEY + ":autoBackupFreq") || "off";
+          autoFreqEl.value = freq;
+          var lastAt = localStorage.getItem(STORE_KEY + ":lastAutoBackup") || "";
+          if (autoStatusEl) {
+            autoStatusEl.textContent = "Server auto-backup සක්‍රියයි" + (lastAt ? " · අවසන් device auto-backup: " + lastAt : "");
+          }
+        }
         document.getElementById("local-backup-note").classList.toggle("hidden", !isCloudMode || !localBackupPresent);
         var historyPanel = document.getElementById("history-panel");
         if (historyPanel) historyPanel.classList.toggle("hidden", !isOwnerOnly);
@@ -8511,6 +8549,11 @@
         var file = event.target.files && event.target.files[0];
         if (file) importBackup(file);
         event.target.value = "";
+      });
+      document.getElementById("auto-backup-freq").addEventListener("change", function (event) {
+        try { localStorage.setItem(STORE_KEY + ":autoBackupFreq", event.target.value); } catch (e) {}
+        renderManagement();
+        notify("Auto-backup සැකසුම සුරකින ලදී.");
       });
       document.getElementById("month-filter").addEventListener("change", function (event) { monthFilter = event.target.value; render(); });
       document.getElementById("shop-route-filter").addEventListener("change", function () { renderShops(); });
