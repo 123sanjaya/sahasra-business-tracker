@@ -1785,6 +1785,7 @@
         <button data-page="processing"><span class="icon">⚙</span>Processing</button>
         <button data-page="expenses"><span class="icon">↘</span>වියදම්</button>
         <button data-page="products"><span class="icon">◈</span>වර්ග</button>
+        <button data-page="reports"><span class="icon">📊</span>වාර්තා</button>
         <button data-page="management"><span class="icon">⚙</span>කළමනාකරණය</button>
       </nav>
       <div id="storage-note" class="aside-note"></div>
@@ -1821,16 +1822,6 @@
             <div class="cards cards-4" id="status-cards" style="margin-bottom:0"></div>
           </section>
           <div class="grid-main">
-            <section class="panel">
-              <div class="panel-heading">
-                <div>
-                  <h3>මාසික ගනුදෙනු සසඳීම</h3>
-                  <p>පසුගිය මාස 6 — විකුණුම් සහ වියදම්</p>
-                </div>
-              </div>
-              <div class="chart" id="monthly-chart"></div>
-              <div class="legend"><span><i></i>විකුණුම්</span><span><i class="expense-key"></i>වියදම්</span></div>
-            </section>
             <section class="panel">
               <div class="panel-heading">
                 <div>
@@ -1873,17 +1864,40 @@
               <div style="display:flex;justify-content:space-between;margin-top:11px;font-size:11px"><span
                   class="muted">අඩු තොග ඇති වර්ග</span><strong id="low-stock-count">0</strong></div>
             </section>
+            <section class="panel table-panel" style="margin-top:0">
+              <div class="panel-heading">
+                <div>
+                  <h3>මෑත ගනුදෙනු</h3>
+                  <p>තෝරාගත් මාසයේ අලුත්ම සටහන්</p>
+                </div>
+                <div style="display:flex;gap:6px;flex-wrap:wrap">
+                  <button class="button secondary small" data-page-link="reports">📊 සම්පූර්ණ වාර්තා</button>
+                  <button class="button secondary small" data-page-link="sales">සියල්ල බලන්න</button>
+                </div>
+              </div>
+              <div class="table-wrap" id="recent-transactions"></div>
+            </section>
           </div>
-          <section class="panel table-panel">
+        </section>
+        <section id="page-reports" class="page hidden">
+          <div class="page-head">
+            <div>
+              <h2>වාර්තා සහ විශ්ලේෂණ</h2>
+              <p>ලාභ ගණනය, මාසික සංසන්දනය, Rep කාර්යසාධනය, සහ ව්‍යාපාරයේ සම්පූර්ණ වටිනාකම.</p>
+            </div>
+            <button class="button secondary" type="button" data-page-link="overview">← සාරාංශයට යන්න</button>
+          </div>
+          <section class="panel" style="margin-bottom:16px">
             <div class="panel-heading">
               <div>
-                <h3>මෑත ගනුදෙනු</h3>
-                <p>තෝරාගත් මාසයේ අලුත්ම සටහන්</p>
-              </div><button class="button secondary small" data-page-link="sales">සියල්ල බලන්න</button>
+                <h3>මාසික ගනුදෙනු සසඳීම</h3>
+                <p>පසුගිය මාස 6 — විකුණුම් සහ වියදම්</p>
+              </div>
             </div>
-            <div class="table-wrap" id="recent-transactions"></div>
+            <div class="chart" id="monthly-chart"></div>
+            <div class="legend"><span><i></i>විකුණුම්</span><span><i class="expense-key"></i>වියදම්</span></div>
           </section>
-          <div class="two-col" style="margin-top:16px">
+          <div class="two-col" style="margin-bottom:16px">
             <section class="panel" id="rep-performance-panel">
               <div class="panel-heading">
                 <div>
@@ -1908,12 +1922,22 @@
               <div class="table-wrap" id="item-velocity-table"></div>
             </section>
           </div>
-          <details class="panel" style="margin-top:17px">
-            <summary>මාසයේ තොග හා ලාභ ගණනය — විස්තර බලන්න</summary>
-            <div id="inventory-reconciliation" style="margin-top:14px"></div>
-          </details>
-          <details class="panel" style="margin-top:12px">
-            <summary>දැනට ව්‍යාපාරයේ වටිනාකම — විස්තර බලන්න</summary>
+          <section class="panel" style="margin-bottom:16px">
+            <div class="panel-heading">
+              <div>
+                <h3>මාසයේ තොග හා ලාභ ගණනය</h3>
+                <p>Opening stock + මිලදී ගැනීම් − Closing stock අනුව COGS සහ ශුද්ධ ලාභය</p>
+              </div>
+            </div>
+            <div id="inventory-reconciliation"></div>
+          </section>
+          <section class="panel" style="margin-bottom:16px">
+            <div class="panel-heading">
+              <div>
+                <h3>දැනට ව්‍යාපාරයේ වටිනාකම</h3>
+                <p>වත්කම්, ලැබිය යුතු/ගෙවිය යුතු ණය සහ පිට ණය ශේෂය</p>
+              </div>
+            </div>
             <div class="cards" id="business-worth-cards"></div>
             <div id="business-worth-details"></div>
             <form id="capital-form" class="capital-form">
@@ -1925,10 +1949,10 @@
               </div>
               <button class="button small" type="submit">යාවත්කාලීන කරන්න</button>
             </form>
-            <p class="hint">බිස්නස් එකට පිටින් ගත් ණය (Rs. 12,000) හෝ ඉතිරි ණය ශේෂය මෙහි සටහන් කළ හැක. ණය ගෙවූ පසු මෙය
+            <p class="hint">බිස්නස් එකට පිටින් ගත් ණය හෝ ඉතිරි ණය ශේෂය මෙහි සටහන් කළ හැක. ණය ගෙවූ පසු මෙය
               අඩු කර යාවත්කාලීන කරන්න.</p>
-          </details>
-          <details class="panel" style="margin-top:12px" open>
+          </section>
+          <details class="panel">
             <summary>අතේ මුදල්, ණය හා ඉතිරි තොග අනුව සැබෑ ලාභ ඇස්තමේන්තුව (Missed Sales Estimator)</summary>
             <form id="estimator-form" class="capital-form" style="margin-top:12px">
               <div class="capital-field"><label for="est-cash">අතේ ඇති මුදල (Cash in Hand, Rs)</label>
@@ -2391,7 +2415,7 @@
       var monthFilter = ledgerEntries.some(function (entry) { return entry.date && String(entry.date).slice(0, 7) === currentMonth; }) ? currentMonth : (latestLedgerMonth || currentMonth);
       var toastTimer;
       var monthNames = ["ජන", "පෙබ", "මාර්", "අප්‍රේ", "මැයි", "ජූනි", "ජූලි", "අගෝ", "සැප්", "ඔක්", "නොවැ", "දෙසැ"];
-      var pageNames = { overview: "ව්‍යාපාර සාරාංශය", sales: "විකුණුම්", credits: "ණය කළමනාකරණය", stock: "තොග සහ මිලදී ගැනීම්", processing: "Processing (Card සැකසීම)", expenses: "වියදම්", products: "වර්ග කළමනාකරණය", management: "ගිණුම් කළමනාකරණය" };
+      var pageNames = { overview: "ව්‍යාපාර සාරාංශය", sales: "විකුණුම්", credits: "ණය කළමනාකරණය", stock: "තොග සහ මිලදී ගැනීම්", processing: "Processing (Card සැකසීම)", expenses: "වියදම්", products: "වර්ග කළමනාකරණය", reports: "වාර්තා සහ විශ්ලේෂණ", management: "ගිණුම් කළමනාකරණය" };
       function hasLocalBackup() {
         try { return Boolean(localStorage.getItem(STORE_KEY)); }
         catch (error) { return false; }
@@ -2787,7 +2811,7 @@
       }
       function applyRoleView() {
         var staff = isStaffUser();
-        var ownerPages = ["overview", "processing", "expenses", "products"];
+        var ownerPages = ["overview", "reports", "processing", "expenses", "products"];
         document.querySelectorAll(".nav button[data-page]").forEach(function (btn) {
           btn.classList.toggle("hidden", staff && ownerPages.indexOf(btn.dataset.page) !== -1);
         });
