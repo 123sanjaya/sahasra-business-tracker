@@ -442,6 +442,25 @@
     });
   }
 
+  function validChangeRequests(requests) {
+    if (!Array.isArray(requests)) return false;
+    var ids = new Set();
+    return requests.every(function (req) {
+      if (!req || typeof req !== "object" || Array.isArray(req)) return false;
+      if (typeof req.id !== "string" || !req.id || ids.has(req.id)) return false;
+      ids.add(req.id);
+      if (req.type !== "purchase_edit" && req.type !== "purchase_delete") return false;
+      if (typeof req.purchaseId !== "string" || !req.purchaseId) return false;
+      if (req.status !== "pending" && req.status !== "approved" && req.status !== "rejected") return false;
+      if (!shortText(req.requestedBy || "", 60) || !shortText(req.requestedAt || "", 40) || !shortText(req.note || "", 200)) return false;
+      if (typeof req.reviewedBy !== "undefined" && !shortText(req.reviewedBy || "", 60)) return false;
+      if (typeof req.reviewedAt !== "undefined" && !shortText(req.reviewedAt || "", 40)) return false;
+      if (typeof req.before !== "undefined" && (!req.before || typeof req.before !== "object" || Array.isArray(req.before))) return false;
+      if (typeof req.after !== "undefined" && (!req.after || typeof req.after !== "object" || Array.isArray(req.after))) return false;
+      return true;
+    });
+  }
+
   function validLedgerState(state) {
     if (!state || typeof state !== "object" || Array.isArray(state)) return false;
     return validProducts(state.products) &&
@@ -454,7 +473,8 @@
       (typeof state.returns === "undefined" || validReturns(state.returns)) &&
       (typeof state.deliveries === "undefined" || validDeliveries(state.deliveries, state.sales)) &&
       (typeof state.vanLoads === "undefined" || validVanLoads(state.vanLoads)) &&
-      (typeof state.cheques === "undefined" || validCheques(state.cheques));
+      (typeof state.cheques === "undefined" || validCheques(state.cheques)) &&
+      (typeof state.changeRequests === "undefined" || validChangeRequests(state.changeRequests));
   }
 
   function baseProductName(name) {
