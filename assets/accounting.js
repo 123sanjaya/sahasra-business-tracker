@@ -478,7 +478,10 @@
   }
 
   function baseProductName(name) {
-    return String(name || "").replace(/\s*\(\s*(100|50)\s*\/?=?\s*\)\s*$/i, "").trim();
+    return String(name || "")
+      .replace(/\s*(?:\(\s*(100|50)\s*\/?=?\s*\)|(?:100|50)\s*\/?=)\s*$/i, "")
+      .replace(/\s+(100|50)\s*$/i, "")
+      .trim();
   }
 
   function openingInventoryValue(openingPosition) {
