@@ -6055,25 +6055,16 @@
 
         var finishedCost = typeof purchase.finishedCost === "number" ? purchase.finishedCost : (isBulk ? usedCost : totalCost);
 
-        if (isBulk && (Number(product.rawStockKg) || 0) - kilos + usedKg < -0.0001) {
-
-          notify("මෙම තොගයෙන් කොටසක් දැනටමත් සැකසා ඇති නිසා මකා දැමිය නොහැක.");
-
-          return;
-
-        }
-
-        if (packs > 0 && (Number(product.stock) || 0) - packs < 0) {
-
-          notify("මෙම batch එකෙන් විකුණා ඇති නිසා මකා දැමිය නොහැක.");
-
-          return;
-
-        }
+        var stockShortage = isBulk && (Number(product.rawStockKg) || 0) - kilos + usedKg < -0.0001;
+        var packShortage = packs > 0 && (Number(product.stock) || 0) - packs < 0;
 
         var label = (isBulk ? baseProductName(product.name) : product.name) + " · " + purchase.date + " · " + (isBulk ? kilos.toFixed(2) + " kg" : packs + " packet");
 
         if (isStaffUser()) {
+          if (stockShortage) {
+            notify("මෙම තොගයෙන් කොටසක් දැනටමත් සැකසා ඇති නිසා Staff ගිණුමෙන් මකා දැමිය නොහැක. Admin ලවා මකන්න.");
+            return;
+          }
           var reason = window.prompt("මෙම තොග බිල (" + label + ") මකා දැමීමට Admin අනුමැතිය ඉල්ලන්න — හේතුව සඳහන් කරන්න (විකල්ප):", "");
           if (reason === null) return;
           if (!Array.isArray(state.changeRequests)) state.changeRequests = [];
@@ -6098,9 +6089,15 @@
           return;
         }
 
-        if (!window.confirm("මෙම තොග මිලදී ගැනීම (" + label + ") මකා දමන්නද? තොගය ආපසු නිවැරදි වේ.")) return;
+        var confirmMsg = stockShortage
+          ? "මෙම තොගයෙන් කොටසක් දැනටමත් Processing කර ඇත! එසේ තිබියදීත් මෙම බිල (" + label + ") මකා දමන්නද? (ඉතිරි අමු තොගය 0 ලෙස සැකසේ)"
+          : (packShortage
+            ? "මෙම batch එකෙන් කොටසක් විකුණා ඇත! එසේ තිබියදීත් මෙම බිල (" + label + ") මකා දමන්නද?"
+            : "මෙම තොග මිලදී ගැනීම (" + label + ") මකා දමන්නද? තොගය ආපසු නිවැරදි වේ.");
 
-        var delRes = applyPurchaseDelete(purchase.id);
+        if (!window.confirm(confirmMsg)) return;
+
+        var delRes = applyPurchaseDelete(purchase.id, true);
         if (!delRes.ok) { notify(delRes.error); return; }
 
         saveState(); render(); notify("තොග මිලදී ගැනීම මකා දැමුවා.");
@@ -6183,7 +6180,7 @@
         return { ok: true };
       }
 
-      function applyPurchaseDelete(purchaseId) {
+      function applyPurchaseDelete(purchaseId, force) {
         var idx = state.purchases.findIndex(function (item) { return item.id === purchaseId; });
         if (idx === -1) return { ok: false, error: "මිලදී ගැනීම සොයාගත නොහැක." };
         var purchase = state.purchases[idx];
@@ -6196,10 +6193,10 @@
         var usedKg = Number(purchase.usedKg) || 0;
         var usedCost = Number(purchase.usedCost) || 0;
         var finishedCost = typeof purchase.finishedCost === "number" ? purchase.finishedCost : (isBulk ? usedCost : totalCost);
-        if (isBulk && (Number(product.rawStockKg) || 0) - kilos + usedKg < -0.0001) {
+        if (!force && isBulk && (Number(product.rawStockKg) || 0) - kilos + usedKg < -0.0001) {
           return { ok: false, error: "මෙම තොගයෙන් කොටසක් දැනටමත් සැකසා ඇති නිසා මකා දැමිය නොහැක." };
         }
-        if (packs > 0 && (Number(product.stock) || 0) - packs < 0) {
+        if (!force && packs > 0 && (Number(product.stock) || 0) - packs < 0) {
           return { ok: false, error: "මෙම batch එකෙන් විකුණා ඇති නිසා මකා දැමිය නොහැක." };
         }
         if (isBulk) {
