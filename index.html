@@ -4387,9 +4387,14 @@
         }
         var existingEntries = state.sales.filter(function (sale) { return !isOpeningBalanceSale(sale); })
           .concat(state.returns || [], state.purchases, state.expenses, state.collections, state.supplierPayments, state.monthlySummaries);
-        if (existingEntries.some(function (entry) { return entry.date && entry.date >= startDate; })) {
-          error.textContent = "මෙම දිනයේ හෝ ඉන්පසු transactions දැනටමත් ඇත. ඒවාට පෙර ඇති cutover දිනයක් තෝරන්න.";
+        if (existingEntries.some(function (entry) { return entry.date && entry.date > startDate; })) {
+          error.textContent = "මෙම දිනයට පසු (අනාගත) transactions දැනටමත් ඇත. ඒවාට පෙර ඇති cutover දිනයක් තෝරන්න.";
           return;
+        }
+        if (existingEntries.some(function (entry) { return entry.date && entry.date === startDate; })) {
+          if (!window.confirm(startDate + " දිනයේ දැනටමත් ගනුදෙනු සටහන් වී ඇත. එසේ තිබියදීත් මෙම ආරම්භක ශේෂය සුරකින්නද? (සටහන: අද දිනයේ ගනුදෙනු මෙම ආරම්භක ශේෂයට පසුව එකතු වේ)")) {
+            return;
+          }
         }
         var cash = Number(form.elements.cash.value);
         var bank = Number(form.elements.bank.value);
