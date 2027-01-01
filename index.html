@@ -4244,9 +4244,11 @@
         document.getElementById("owner-tools").classList.toggle("hidden", !isCloudMode || !currentUser || currentUser.role !== "owner");
         document.getElementById("import-control").classList.toggle("hidden", isCloudMode && (!currentUser || currentUser.role !== "owner"));
         document.getElementById("local-backup-note").classList.toggle("hidden", !isCloudMode || !localBackupPresent);
-        document.getElementById("history-panel").classList.toggle("hidden", !isCloudMode || !currentUser || currentUser.role !== "owner");
-        document.getElementById("snapshot-panel").classList.toggle("hidden", !isCloudMode || !currentUser || currentUser.role !== "owner");
-        renderRecycleBin();
+        var historyPanel = document.getElementById("history-panel");
+        if (historyPanel) historyPanel.classList.toggle("hidden", !isCloudMode || !currentUser || currentUser.role !== "owner");
+        var snapshotPanel = document.getElementById("snapshot-panel");
+        if (snapshotPanel) snapshotPanel.classList.toggle("hidden", !isCloudMode || !currentUser || currentUser.role !== "owner");
+        if (typeof renderRecycleBin === "function") renderRecycleBin();
         renderCutoverSetup();
         var userRows = managedUsers.map(function (user) {
           var action = user.isActive ? "අක්‍රිය කරන්න" : "සක්‍රිය කරන්න";
@@ -4563,9 +4565,7 @@
         document.querySelectorAll(".nav button").forEach(function (el) { el.classList.toggle("active", el.dataset.page === page); });
         document.getElementById("top-title").textContent = pageNames[page];
         if (page === "management") {
-          renderRecycleBin();
-          loadHistoryPanel();
-          loadSnapshotPanel();
+          renderManagement();
         }
       }
       function field(label, name, input, full, hint) {
