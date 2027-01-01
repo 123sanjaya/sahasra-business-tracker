@@ -3581,10 +3581,14 @@
         var currentStockCost = state.products.reduce(function (total, p) {
           return total + ((Number(p.stock) || 0) * (Number(p.unitCost) || 0)) + (Number(p.rawStockValue) || 0);
         }, 0);
-        var stockSalesValue = state.products.reduce(function (total, product) {
-          var rawSaleablePacks = product.packGrams > 0 ? Math.floor((product.rawStockKg * 1000) / product.packGrams) : 0;
-          return total + (product.stock * product.price) + (rawSaleablePacks * product.price);
+        var packetSalesValue = state.products.reduce(function (total, product) {
+          return total + ((Number(product.stock) || 0) * (Number(product.price) || 0));
         }, 0);
+        var rawSalesValue = state.products.reduce(function (total, product) {
+          var rawSaleablePacks = product.packGrams > 0 ? Math.floor(((Number(product.rawStockKg) || 0) * 1000) / product.packGrams) : 0;
+          return total + (rawSaleablePacks * (Number(product.price) || 0));
+        }, 0);
+        var stockSalesValue = packetSalesValue + rawSalesValue;
         var allReceivable = receivableAtMonth(monthKey(new Date()));
         var cutoverDate = state.openingPosition && state.openingPosition.date <= today() ? state.openingPosition.date : "";
         var operatingSales = state.sales.filter(function (sale) {
@@ -3615,7 +3619,7 @@
         var projectedProfit = realizedProfit === null ? null : realizedProfit + stockMargin;
         document.getElementById("business-worth-cards").innerHTML =
           card("දැනට stock වටිනාකම (ගත් මිලට)", money(currentStockCost), "◈", "ඉතිරි packet + අමු kg වල cost value") +
-          card("විකුණුවොත් ලැබෙන අගය (කඩ මිලට)", money(stockSalesValue), "▤", "ඉතිරි stock කඩ මිලට ඇස්තමේන්තුව") +
+          card("විකුණුවොත් ලැබෙන අගය (කඩ මිලට)", money(stockSalesValue), "▤", "Packet: " + money(packetSalesValue) + " + අමු kg: " + money(rawSalesValue)) +
           card("ඇස්තමේන්තු cash + bank balance", money(cashBalance), "↔", "ආරම්භක cash/bank + ලැබීම් − purchases − expenses සහ supplier ගෙවීම්", cashBalance < 0 ? "profit-negative" : "") +
           card("ලැබිය යුතු ණය", money(allReceivable), "◷", "තවම අය කර නොගත් credit sales") +
           card("තවම ගෙවිය යුතු ණය", money(state.loanBalance), "−", "පිටින් ගත් ණය ශේෂය; වෙනස් කළ හැක") +
