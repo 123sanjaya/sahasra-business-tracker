@@ -3705,26 +3705,30 @@
           var yList = Object.keys(yieldMap).map(function (k) { return yieldMap[k]; })
             .filter(function (y) { return y.monthKg > 0 || y.actualSales > 0; })
             .sort(function (a, b) { return b.monthKg - a.monthKg || b.actualSales - a.actualSales; });
-          var totEstCards = 0, totEstVal = 0, totActCards = 0, totActVal = 0;
+          var totEstCards = 0, totEstVal = 0, totRemVal = 0, totActCards = 0, totActVal = 0;
           var yRows = yList.map(function (y) {
             var estCards = y.gramsPerCard > 0 ? (y.monthKg * 1000) / y.gramsPerCard : 0;
             var estVal = estCards * y.cardPrice;
-            var diff = y.actualSales - estVal;
+            var remRawVal = y.gramsPerCard > 0 ? ((y.remRawKg * 1000) / y.gramsPerCard) * y.cardPrice : 0;
+            var remTotalVal = y.remSaleVal + remRawVal;
+            var diff = (y.actualSales + remTotalVal) - estVal;
             totEstCards += estCards;
             totEstVal += estVal;
+            totRemVal += remTotalVal;
             totActCards += y.actualCards;
             totActVal += y.actualSales;
             var gText = y.gramsPerCard > 0 ? (y.gramsPerCard + " g") : "—";
             var diffCls = diff < -1 ? "profit-negative" : (diff > 1 ? "profit-positive" : "");
             var diffStr = (diff >= 0 ? "+" : "") + money(diff);
-            return "<tr><td class=\"product-name\">" + esc(y.name) + "</td><td>" + y.monthKg.toFixed(2) + " kg</td><td>" + gText + "</td><td><strong>" + estCards.toFixed(1) + " card</strong></td><td><strong>" + money(estVal) + "</strong></td><td>" + y.actualCards.toFixed(1) + " card · <strong>" + money(y.actualSales) + "</strong></td><td class=\"" + diffCls + "\"><strong>" + diffStr + "</strong></td></tr>";
+            var remTitle = y.remPacks + " packet + " + y.remRawKg.toFixed(2) + " kg";
+            return "<tr><td class=\"product-name\">" + esc(y.name) + "</td><td>" + y.monthKg.toFixed(2) + " kg</td><td>" + gText + "</td><td><strong>" + estCards.toFixed(1) + " card</strong></td><td><strong>" + money(estVal) + "</strong></td><td title=\"" + esc(remTitle) + "\">" + money(remTotalVal) + "</td><td>" + y.actualCards.toFixed(1) + " card · <strong>" + money(y.actualSales) + "</strong></td><td class=\"" + diffCls + "\"><strong>" + diffStr + "</strong></td></tr>";
           });
           if (yRows.length) {
-            var totDiff = totActVal - totEstVal;
-            yRows.push('<tr style="background:#f7faf6;font-weight:800"><td>මුළු එකතුව (Total)</td><td>' + totMonthKg.toFixed(2) + ' kg</td><td>—</td><td>' + totEstCards.toFixed(1) + ' card</td><td>' + money(totEstVal) + '</td><td>' + totActCards.toFixed(1) + ' card · ' + money(totActVal) + '</td><td class="' + (totDiff < -1 ? "profit-negative" : "profit-positive") + '">' + (totDiff >= 0 ? "+" : "") + money(totDiff) + '</td></tr>');
+            var totDiff = (totActVal + totRemVal) - totEstVal;
+            yRows.push('<tr style="background:#f7faf6;font-weight:800"><td>මුළු එකතුව (Total)</td><td>' + totMonthKg.toFixed(2) + ' kg</td><td>—</td><td>' + totEstCards.toFixed(1) + ' card</td><td>' + money(totEstVal) + '</td><td>' + money(totRemVal) + '</td><td>' + totActCards.toFixed(1) + ' card · ' + money(totActVal) + '</td><td class="' + (totDiff < -1 ? "profit-negative" : "profit-positive") + '">' + (totDiff >= 0 ? "+" : "") + money(totDiff) + '</td></tr>');
           }
           yieldEl.innerHTML = table(
-            ["වර්ගය", "මේ මාසයේ ගත්ත (kg)", "Card 1ක බර", "සෑදිය හැකි Card", "ඇස්තමේන්තුගත මිල", "සැබෑ විකුණුම් (Actual)", "වෙනස (Actual − Est.)"],
+            ["වර්ගය", "මේ මාසයේ ගත්ත (kg)", "Card 1ක බර", "සෑදිය හැකි Card", "ඇස්තමේන්තුගත මිල", "ඉතිරි තොග (විකුණුම් මිලට)", "සැබෑ විකුණුම් (Actual)", "ශුද්ධ වෙනස (Actual + ඉතිරි − Est.)"],
             yRows,
             "මේ මාසයේ තොග මිලදී ගැනීම් හෝ විකුණුම් නැත."
           );
