@@ -1701,7 +1701,17 @@
       display: grid;
       grid-template-columns: repeat(3, minmax(0, 1fr));
       gap: 10px;
-      margin-bottom: 18px;
+      margin-bottom: 14px;
+    }
+    .ie-divider {
+      border: 0;
+      border-top: 2px dashed #cbd5e1;
+      margin: 14px 0 18px;
+    }
+    .ie-right-stack {
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
     }
     .ie-stat {
       border: 1px solid #dbe4de;
@@ -3455,10 +3465,10 @@
         var expLines = Object.keys(expByCat).sort(function (a, b) { return expByCat[b] - expByCat[a]; }).map(function (cat) {
           return '<tr class="ie-expense-row"><td>වියදම්: ' + esc(cat) + "</td><td>" + money(expByCat[cat]) + "</td></tr>";
         });
-        if (procFee > 0) {
-          expLines.unshift('<tr class="ie-expense-row"><td>Processing Charges (සැකසුම් කුලිය)</td><td>' + money(procFee) + "</td></tr>");
-        }
+        expLines.unshift('<tr class="ie-expense-row"><td>Processing Charges (සැකසුම් කුලිය)</td><td>' + money(procFee) + "</td></tr>");
         var stockAdjustLinesTop = openingInv > 0 ? ['<tr><td>ආරම්භක තොගය — Opening Stock</td><td>' + money(openingInv) + '</td></tr>'] : [];
+        var stockSubTotal = openingInv + totalPurchases;
+        var expSubTotal = procFee + otherExpenses;
 
         var mParts = monthFilter.split("-");
         var mLabel = isAllTime ? "සියලුම මාස (මුළු කාලය)" : ((monthNames[Number(mParts[1]) - 1] || monthFilter) + " " + mParts[0]);
@@ -3478,6 +3488,7 @@
           '<div class="ie-stat"><span>Operating Expenditure (වෙනත් වියදම්)</span><strong>' + money(otherExpenses) + '</strong></div>' +
           '<div class="ie-stat highlight"><span>Net Profit (ශුද්ධ ලාභය)</span><strong>' + money(netProfit) + '</strong></div>' +
           '</div>' +
+          '<hr class="ie-divider">' +
           '<div class="ie-two-col">' +
           '<div class="ie-box">' +
           '<div class="ie-box-head">ආදායම් හා අවසාන තොගය (INCOME &amp; CLOSING STOCK)</div>' +
@@ -3485,15 +3496,24 @@
           '<tr class="ie-total-row"><td>මුළු ආදායම් + අවසාන තොගය</td><td>' + money(leftTotalWithClosing) + '</td></tr>' +
           '</tbody></table>' +
           '</div>' +
+          '<div class="ie-right-stack">' +
           '<div class="ie-box">' +
-          '<div class="ie-box-head expense">ආරම්භක තොගය, මිලදී ගැනීම් හා වියදම් (COST &amp; EXPENDITURE)</div>' +
+          '<div class="ie-box-head expense">තොග මිලදී ගැනීම් (STOCK PURCHASES)</div>' +
           '<table><tbody>' +
-          (stockAdjustLinesTop.concat(purchLines, expLines).join("") || '<tr><td colspan="2" class="muted">වියදම් හෝ මිලදී ගැනීම් නැත</td></tr>') +
-          '<tr class="ie-total-row"><td>මුළු පිරිවැය හා වියදම් (Total Cost &amp; Expenses)</td><td>' + money(rightTotalCostAndExp) + '</td></tr>' +
+          (stockAdjustLinesTop.concat(purchLines).join("") || '<tr><td colspan="2" class="muted">තොග මිලදී ගැනීම් නැත</td></tr>') +
+          '<tr class="ie-total-row"><td>මුළු තොග පිරිවැය</td><td>' + money(stockSubTotal) + '</td></tr>' +
+          '</tbody></table>' +
+          '</div>' +
+          '<div class="ie-box">' +
+          '<div class="ie-box-head expense">වෙනත් වියදම් හා සැකසුම් කුලිය (EXPENSES &amp; PROCESSING)</div>' +
+          '<table><tbody>' +
+          expLines.join("") +
+          '<tr class="ie-total-row"><td>මුළු වියදම් + Processing</td><td>' + money(expSubTotal) + '</td></tr>' +
           '</tbody></table>' +
           '</div>' +
           '</div>' +
-          '<div class="ie-net-banner"><span>ශුද්ධ ලාභය (NET PROFIT = ආදායම් + අවසාන තොගය − මුළු පිරිවැය හා වියදම්)</span><span>' + money(netProfit) + '</span></div>' +
+          '</div>' +
+          '<div class="ie-net-banner"><span>ශුද්ධ ලාභය (NET PROFIT = ආදායම් + අවසාන තොගය − මුළු පිරිවැය හා වියදම්: ' + money(rightTotalCostAndExp) + ')</span><span>' + money(netProfit) + '</span></div>' +
           '<p class="hint" style="margin-top:10px">Physical Packet තොගයේ කඩ මිල වටිනාකම: <strong>' + money(physStockSale) + '</strong> · කඩවලින් ලැබිය යුතු මුළු ණය: <strong>' + money(allReceivableNow) + '</strong> · පිට ණය: <strong>' + money(state.loanBalance) + '</strong></p>' +
           '<div class="ie-signatures"><div class="ie-sig-line">Prepared By (සකස් කළේ)</div><div class="ie-sig-line">Approved By — Owner (අනුමත කළේ)</div></div>' +
           '</div>';
