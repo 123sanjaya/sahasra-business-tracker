@@ -3578,9 +3578,11 @@
         }).join("") + '</tbody></table><p class="hint">දැනට ඉතිරි Packet තොගයේ කඩ මිලට වටිනාකම: <strong>' + money(currentStockSaleVal) + "</strong>. මෙම ගණනය ඔබේ අතේ මුදල්, ලැබිය යුතු/ගෙවිය යුතු ණය, සහ ඉතිරි තොග අනුව සැබෑ ලාභය හා මඟහැරුණු විකුණුම් ප්‍රමාණය පෙන්වයි.</p>";
       }
       function renderBusinessWorth() {
-        var currentInventory = inventorySnapshot(monthKey(new Date()));
+        var currentStockCost = state.products.reduce(function (total, p) {
+          return total + ((Number(p.stock) || 0) * (Number(p.unitCost) || 0)) + (Number(p.rawStockValue) || 0);
+        }, 0);
         var stockSalesValue = state.products.reduce(function (total, product) {
-          var rawSaleablePacks = Math.floor((product.rawStockKg * 1000) / product.packGrams);
+          var rawSaleablePacks = product.packGrams > 0 ? Math.floor((product.rawStockKg * 1000) / product.packGrams) : 0;
           return total + (product.stock * product.price) + (rawSaleablePacks * product.price);
         }, 0);
         var allReceivable = receivableAtMonth(monthKey(new Date()));
@@ -3607,14 +3609,12 @@
         );
         var hasUnitemizedSummary = operatingSummaries.length > 0;
         var realizedProfit = hasUnitemizedSummary ? null : allSales - allSalesCosts - allExpenses;
-        var stockMargin = stockSalesValue - currentInventory.totalValue;
-        var openingPayables = state.openingPosition && Array.isArray(state.openingPosition.payables)
-          ? totalSupplierPayables()
-          : 0;
-        var worthAtCost = cashBalance + allReceivable + currentInventory.totalValue - state.loanBalance - openingPayables;
+        var stockMargin = stockSalesValue - currentStockCost;
+        var openingPayables = totalSupplierPayables();
+        var worthAtCost = cashBalance + allReceivable + currentStockCost - state.loanBalance - openingPayables;
         var projectedProfit = realizedProfit === null ? null : realizedProfit + stockMargin;
         document.getElementById("business-worth-cards").innerHTML =
-          card("දැනට stock වටිනාකම (ගත් මිලට)", money(currentInventory.totalValue), "◈", "ඉතිරි packet + අමු kg වල cost value") +
+          card("දැනට stock වටිනාකම (ගත් මිලට)", money(currentStockCost), "◈", "ඉතිරි packet + අමු kg වල cost value") +
           card("විකුණුවොත් ලැබෙන අගය (කඩ මිලට)", money(stockSalesValue), "▤", "ඉතිරි stock කඩ මිලට ඇස්තමේන්තුව") +
           card("ඇස්තමේන්තු cash + bank balance", money(cashBalance), "↔", "ආරම්භක cash/bank + ලැබීම් − purchases − expenses සහ supplier ගෙවීම්", cashBalance < 0 ? "profit-negative" : "") +
           card("ලැබිය යුතු ණය", money(allReceivable), "◷", "තවම අය කර නොගත් credit sales") +
