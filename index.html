@@ -1878,6 +1878,16 @@
               <div class="table-wrap" id="recent-transactions"></div>
             </section>
           </div>
+          <section class="panel" style="margin-top:16px">
+            <div class="panel-heading">
+              <div>
+                <h3>දැනට ඇති තොගය (Card / Packet සහ අමු kg)</h3>
+                <p>මේ මොහොතේ විකිණීමට ඇති Packet/Card සහ Processing සඳහා ඉතිරි අමු kg තොගය</p>
+              </div>
+              <button class="button secondary small" type="button" data-page-link="stock">තොග පිටුවට →</button>
+            </div>
+            <div class="table-wrap" id="overview-stock-table"></div>
+          </section>
         </section>
         <section id="page-reports" class="page hidden">
           <div class="page-head">
@@ -4035,6 +4045,22 @@
       function renderStock() {
         var staff = isStaffUser();
         var stocked = state.products.slice().sort(function (a, b) { return a.name.localeCompare(b.name); });
+        var ovStockEl = document.getElementById("overview-stock-table");
+        if (ovStockEl) {
+          var totPacks = 0;
+          var totRawKg = 0;
+          var ovRows = stocked.map(function (p) {
+            var packs = Number(p.stock) || 0;
+            var rawKg = Number(p.rawStockKg) || 0;
+            totPacks += packs;
+            totRawKg += rawKg;
+            return "<tr><td class=\"product-name\">" + esc(p.name) + "</td><td class=\"" + (packs <= 10 ? "stock-low" : "") + "\"><strong>" + formatCardCount(packs, p.setSize) + "</strong></td><td><strong>" + rawKg.toFixed(2) + " kg</strong></td></tr>";
+          });
+          if (ovRows.length) {
+            ovRows.push('<tr style="background:#f7faf6;font-weight:800"><td>මුළු එකතුව (Total)</td><td>' + totPacks.toLocaleString("en-LK") + ' packet</td><td>' + totRawKg.toFixed(2) + ' kg</td></tr>');
+          }
+          ovStockEl.innerHTML = table(["වර්ගය", "Card / Packet තොගය", "අමු kg තොගය"], ovRows, "තොග වර්ග නැත.");
+        }
         if (staff) {
           document.getElementById("stock-table").innerHTML = table(["වර්ගය", "packet බර", "විකිණීමට ඇති packet / card"], stocked.map(function (p) {
             return "<tr><td class=\"product-name\">" + esc(p.name) + "</td><td>" + p.packGrams + " g</td><td class=\"" + (p.stock <= 10 ? "stock-low" : "") + "\">" + formatCardCount(p.stock, p.setSize) + "</td></tr>";
