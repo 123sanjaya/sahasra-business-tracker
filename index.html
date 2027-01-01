@@ -1928,6 +1928,22 @@
             <p class="hint">බිස්නස් එකට පිටින් ගත් ණය (Rs. 12,000) හෝ ඉතිරි ණය ශේෂය මෙහි සටහන් කළ හැක. ණය ගෙවූ පසු මෙය
               අඩු කර යාවත්කාලීන කරන්න.</p>
           </details>
+          <details class="panel" style="margin-top:12px" open>
+            <summary>අතේ මුදල්, ණය හා ඉතිරි තොග අනුව සැබෑ ලාභ ඇස්තමේන්තුව (Missed Sales Estimator)</summary>
+            <form id="estimator-form" class="capital-form" style="margin-top:12px">
+              <div class="capital-field"><label for="est-cash">අතේ ඇති මුදල (Cash in Hand, Rs)</label>
+                <input id="est-cash" name="cash" type="number" min="0" step="0.01" value="38000" required>
+              </div>
+              <div class="capital-field"><label for="est-rec">එකතු විය යුතු ණය (Receivables, Rs)</label>
+                <input id="est-rec" name="receivables" type="number" min="0" step="0.01" value="23200" required>
+              </div>
+              <div class="capital-field"><label for="est-pay">අප ගෙවිය යුතු ණය (Payables, Rs)</label>
+                <input id="est-pay" name="payables" type="number" min="0" step="0.01" value="17550" required>
+              </div>
+              <button class="button small" type="submit">ගණනය කරන්න</button>
+            </form>
+            <div id="profit-estimator-result" style="margin-top:12px"></div>
+          </details>
         </section>
         <section id="page-sales" class="page hidden">
           <div class="page-head">
@@ -3026,6 +3042,66 @@
           card("වියදම් කාණ්ඩ", new Set(data.expenses.map(function (e) { return e.category; })).size, "◈", "තෝරාගත් මාසයේ");
         renderReconciliation(data);
         renderBusinessWorth();
+        renderProfitEstimator();
+      }
+      function renderProfitEstimator() {
+        var el = document.getElementById("profit-estimator-result");
+        if (!el) return;
+        var cashEl = document.getElementById("est-cash");
+        var recEl = document.getElementById("est-rec");
+        var payEl = document.getElementById("est-pay");
+        var cashInHand = Number(cashEl ? cashEl.value : 38000) || 0;
+        var receivables = Number(recEl ? recEl.value : 23200) || 0;
+        var payables = Number(payEl ? payEl.value : 17550) || 0;
+        var currentStockCost = state.products.reduce(function (total, p) {
+          return total + ((Number(p.stock) || 0) * (Number(p.unitCost) || 0)) + (Number(p.rawStockValue) || 0);
+        }, 0);
+        var currentStockSaleVal = state.products.reduce(function (total, p) {
+          return total + ((Number(p.stock) || 0) * (Number(p.price) || 0));
+        }, 0);
+        var externalLoan = Number(state.loanBalance) || 0;
+        var openingCap = Number(state.openingCapital) || 0;
+        var actualNetWorth = cashInHand + receivables + currentStockCost - payables - externalLoan;
+        var trueCumulativeProfit = actualNetWorth - openingCap;
+
+        var totalPurchasesCost = (state.purchases || []).filter(function (p) {
+          return p.mode !== "processing" && p.mode !== "adjustment";
+        }).reduce(function (n, p) { return n + (Number(p.totalCost) || 0); }, 0);
+        var procFees = (state.expenses || []).filter(function (e) {
+          return String(e.note || "").indexOf("Processing:") === 0;
+        }).reduce(function (n, e) { return n + (Number(e.amount) || 0); }, 0);
+        var otherExpensesAll = (state.expenses || []).filter(function (e) {
+          return String(e.note || "").indexOf("Processing:") !== 0 && !SahasraAccounting.isCapitalizedExpense(e);
+        }).reduce(function (n, e) { return n + (Number(e.amount) || 0); }, 0);
+        var openingInv = SahasraAccounting.openingInventoryValue(state.openingPosition);
+        var impliedTotalCogs = Math.max(0, openingInv + totalPurchasesCost + procFees - currentStockCost);
+
+        var recordedSalesAll = (state.sales || []).filter(function (s) {
+          return !isOpeningBalanceSale(s);
+        }).reduce(function (n, s) { return n + (Number(s.total) || 0); }, 0) +
+          (state.monthlySummaries || []).reduce(function (n, m) { return n + (Number(m.income) || 0); }, 0);
+        var impliedTotalRevenue = impliedTotalCogs + otherExpensesAll + trueCumulativeProfit;
+        var missedSalesEst = Math.max(0, impliedTotalRevenue - recordedSalesAll);
+
+        var rows = [
+          ["අතේ ඇති මුදල (Cash in Hand)", cashInHand, "+"],
+          ["එකතු වීමට ඇති ණය (Receivables)", receivables, "+"],
+          ["දැනට ඉතිරි තොගයේ වටිනාකම (පිරිවැය අනුව)", currentStockCost, "+"],
+          ["අප ගෙවිය යුතු ණය (Payables)", payables, "−"],
+          ["බිස්නස් එකට පිටින් ගත් ණය", externalLoan, "−"],
+          ["දැනට ව්‍යාපාරයේ සැබෑ ශුද්ධ වටිනාකම (Actual Net Worth)", actualNetWorth, "="],
+          ["මුල් ආයෝජනය (Opening Capital)", openingCap, "−"],
+          ["සැබෑ ඇස්තමේන්තුගත මුළු ලාභය (True Net Profit)", trueCumulativeProfit, "="],
+          ["මුළු තොග පිරිවැය (විකුණුම් වලට ගිය COGS) + වියදම්", impliedTotalCogs + otherExpensesAll, ""],
+          ["ඇස්තමේන්තුගත මුළු විකුණුම් (විකුණුනු තොග අනුව)", impliedTotalRevenue, "="],
+          ["App එකේ දැනට සටහන් කළ මුළු විකුණුම්", recordedSalesAll, "−"],
+          ["මඟහැරුණු / සටහන් නොකළ විකුණුම් (ඇස්තමේන්තුව)", missedSalesEst, "="]
+        ];
+        el.innerHTML = "<table><tbody>" + rows.map(function (row, idx) {
+          var bold = idx === 5 || idx === 7 || idx === 11 ? ' style="font-weight:700;background:#f7faf6"' : "";
+          var cls = (idx === 7 && row[1] < 0) ? "profit-negative" : (idx === 7 && row[1] >= 0 ? "profit-positive" : "");
+          return "<tr" + bold + "><td>" + row[0] + "</td><td class=\"muted\">" + row[2] + "</td><td class=\"" + cls + "\" style=\"text-align:right\">" + money(row[1]) + "</td></tr>";
+        }).join("") + '</tbody></table><p class="hint">දැනට ඉතිරි Packet තොගයේ කඩ මිලට වටිනාකම: <strong>' + money(currentStockSaleVal) + "</strong>. මෙම ගණනය ඔබේ අතේ මුදල්, ලැබිය යුතු/ගෙවිය යුතු ණය, සහ ඉතිරි තොග අනුව සැබෑ ලාභය හා මඟහැරුණු විකුණුම් ප්‍රමාණය පෙන්වයි.</p>";
       }
       function renderBusinessWorth() {
         var currentInventory = inventorySnapshot(monthKey(new Date()));
@@ -7720,6 +7796,11 @@
         saveState();
         render();
         notify("මුල් ආයෝජනය සහ ණය ශේෂය යාවත්කාලීන කළා.");
+      });
+      document.getElementById("estimator-form").addEventListener("submit", function (event) {
+        event.preventDefault();
+        renderProfitEstimator();
+        notify("සැබෑ ලාභ ඇස්තමේන්තුව යාවත්කාලීන කළා.");
       });
       document.getElementById("cutover-form").addEventListener("submit", saveOpeningPosition);
       (function () {
