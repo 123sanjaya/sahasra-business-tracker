@@ -1566,6 +1566,31 @@
         grid-template-columns: 1fr;
       }
     }
+
+    @media print {
+      body {
+        background: #fff !important;
+      }
+      aside, .topbar, .page-head, .no-print, #page-reports > :not(#income-expenditure-panel) {
+        display: none !important;
+      }
+      .shell, main, .content, #page-reports {
+        display: block !important;
+        margin: 0 !important;
+        padding: 0 !important;
+        width: 100% !important;
+        max-width: 100% !important;
+      }
+      #income-expenditure-panel {
+        border: none !important;
+        box-shadow: none !important;
+        padding: 0 !important;
+        margin: 0 !important;
+      }
+      #income-expenditure-report table {
+        font-size: 11px;
+      }
+    }
   </style>
 </head>
 
@@ -1897,6 +1922,26 @@
             </div>
             <button class="button secondary" type="button" data-page-link="overview">← සාරාංශයට යන්න</button>
           </div>
+          <section class="panel" id="income-expenditure-panel" style="margin-bottom:16px">
+            <div class="panel-heading">
+              <div>
+                <h3>මාසික ආදායම් හා වියදම් වාර්තාව (Income &amp; Expenditure Report)</h3>
+                <p>File කර තබාගැනීමට සුදුසු සම්පූර්ණ විස්තරාත්මක වාර්තාව (Physical Stock අනුව)</p>
+              </div>
+              <button class="button small no-print" type="button" id="print-ie-report-btn">🖨 Print / Save PDF</button>
+            </div>
+            <div class="capital-form no-print" style="margin-bottom:14px">
+              <div class="capital-field">
+                <label for="ie-use-physical"><input id="ie-use-physical" type="checkbox" checked style="width:auto;margin-right:6px">දැනට ඇති Physical Stock අගය භාවිතා කරන්න</label>
+                <p class="hint">පැරණි මාසයක negative stock පෙන්වයි නම්, ඔබ update කළ physical stock එක අනුව COGS ගණනය වේ.</p>
+              </div>
+              <div class="capital-field"><label for="ie-missed-sales">මඟහැරුණු / අමතර විකුණුම් (Rs, ඇත්නම්)</label>
+                <input id="ie-missed-sales" type="number" min="0" step="0.01" value="0">
+              </div>
+              <button class="button secondary small" type="button" id="ie-refresh-btn">වාර්තාව යාවත්කාලීන කරන්න</button>
+            </div>
+            <div id="income-expenditure-report"></div>
+          </section>
           <section class="panel" style="margin-bottom:16px">
             <div class="panel-heading">
               <div>
@@ -3081,8 +3126,106 @@
           card("මුළු මුදල් පිටවීම", money(data.overhead + data.purchaseCashOutflow + data.supplierPaymentOutflow), "−", "වියදම් + ගෙවූ මිලදී ගැනීම් + supplier ණය ගෙවීම්") +
           card("වියදම් කාණ්ඩ", new Set(data.expenses.map(function (e) { return e.category; })).size, "◈", "තෝරාගත් මාසයේ");
         renderReconciliation(data);
+        renderIncomeExpenditureReport(data);
         renderBusinessWorth();
         renderProfitEstimator();
+      }
+      function renderIncomeExpenditureReport(data) {
+        var el = document.getElementById("income-expenditure-report");
+        if (!el) return;
+        var usePhysicalEl = document.getElementById("ie-use-physical");
+        var missedEl = document.getElementById("ie-missed-sales");
+        var usePhysical = Boolean(usePhysicalEl && usePhysicalEl.checked);
+        var missedSales = Math.max(0, Number(missedEl ? missedEl.value : 0) || 0);
+
+        var physStockCost = state.products.reduce(function (total, p) {
+          return total + ((Number(p.stock) || 0) * (Number(p.unitCost) || 0)) + (Number(p.rawStockValue) || 0);
+        }, 0);
+        var physStockSale = state.products.reduce(function (total, p) {
+          return total + ((Number(p.stock) || 0) * (Number(p.price) || 0));
+        }, 0);
+        var physPacks = state.products.reduce(function (n, p) { return n + (Number(p.stock) || 0); }, 0);
+        var physRawKg = state.products.reduce(function (n, p) { return n + (Number(p.rawStockKg) || 0); }, 0);
+
+        var closingStockVal = usePhysical ? physStockCost : Math.max(0, data.closingStock.totalValue);
+        var closingPacks = usePhysical ? physPacks : data.closingStock.packs;
+        var closingRawKg = usePhysical ? physRawKg : data.closingStock.rawKg;
+
+        var totalRevenue = data.revenue + missedSales;
+        var openingInv = data.openingInventory;
+        var totalPurchases = data.purchaseCash;
+        var procFee = data.processingFee;
+        var cogs = openingInv + totalPurchases + procFee - closingStockVal;
+        var grossProfit = totalRevenue - cogs;
+        var otherExpenses = data.otherExpenses;
+        var netProfit = grossProfit - otherExpenses;
+
+        var salesByProd = Object.create(null);
+        data.sales.forEach(function (s) {
+          var name = productName(s.productId);
+          if (!salesByProd[name]) salesByProd[name] = { qty: 0, total: 0 };
+          salesByProd[name].qty += Number(s.quantity) || 0;
+          salesByProd[name].total += Number(s.total) || 0;
+        });
+        var salesLines = Object.keys(salesByProd).sort(function (a, b) { return salesByProd[b].total - salesByProd[a].total; }).map(function (name) {
+          return "<tr><td>" + esc(name) + " (" + salesByProd[name].qty + " packet)</td><td style=\"text-align:right\">" + money(salesByProd[name].total) + "</td></tr>";
+        });
+        if (missedSales > 0) {
+          salesLines.push("<tr><td>මඟහැරුණු / අමතර විකුණුම්</td><td style=\"text-align:right\">" + money(missedSales) + "</td></tr>");
+        }
+        if (data.monthlySummary) {
+          salesLines.push("<tr><td>පොතේ මාසික සාරාංශ ආදායම</td><td style=\"text-align:right\">" + money(data.revenue) + "</td></tr>");
+        }
+
+        var purchByBase = Object.create(null);
+        data.purchases.filter(function (p) { return p.mode !== "processing" && p.mode !== "adjustment"; }).forEach(function (p) {
+          var name = p.mode === "bulk" ? baseProductName(productName(p.productId)) : productName(p.productId);
+          if (!purchByBase[name]) purchByBase[name] = { kg: 0, cost: 0 };
+          purchByBase[name].kg += Number(p.kilos) || 0;
+          purchByBase[name].cost += Number(p.totalCost) || 0;
+        });
+        var purchLines = Object.keys(purchByBase).sort(function (a, b) { return purchByBase[b].cost - purchByBase[a].cost; }).map(function (name) {
+          var kgNote = purchByBase[name].kg > 0 ? " (" + purchByBase[name].kg.toFixed(2) + " kg)" : "";
+          return "<tr><td>" + esc(name) + kgNote + "</td><td style=\"text-align:right\">" + money(purchByBase[name].cost) + "</td></tr>";
+        });
+
+        var expByCat = Object.create(null);
+        data.expenses.filter(function (e) { return !SahasraAccounting.isCapitalizedExpense(e); }).forEach(function (e) {
+          var cat = String(e.category || "වෙනත්");
+          expByCat[cat] = (expByCat[cat] || 0) + (Number(e.amount) || 0);
+        });
+        var expLines = Object.keys(expByCat).sort(function (a, b) { return expByCat[b] - expByCat[a]; }).map(function (cat) {
+          return "<tr><td>" + esc(cat) + "</td><td style=\"text-align:right\">" + money(expByCat[cat]) + "</td></tr>";
+        });
+
+        var mParts = monthFilter.split("-");
+        var mLabel = (monthNames[Number(mParts[1]) - 1] || monthFilter) + " " + mParts[0];
+
+        el.innerHTML =
+          '<div style="border:1px solid var(--line);border-radius:12px;padding:18px;background:#fff">' +
+          '<div style="display:flex;justify-content:space-between;align-items:flex-end;border-bottom:2px solid var(--green-dark);padding-bottom:10px;margin-bottom:14px">' +
+          '<div><h4 style="margin:0;font-size:16px;color:var(--green-dark)">SAHASRA SNACKS — ආදායම් හා වියදම් වාර්තාව</h4><div class="muted" style="font-size:12px">කාලසීමාව: <strong>' + esc(mLabel) + '</strong> · Closing Stock: ' + (usePhysical ? 'Physical Stock (' + closingPacks + ' packet + ' + closingRawKg.toFixed(2) + ' kg)' : monthFilter + ' Ledger') + '</div></div>' +
+          '<div class="muted" style="font-size:11px">දිනය: ' + today() + '</div></div>' +
+          '<h4 style="margin:10px 0 6px;color:var(--green-dark)">1. ආදායම් (Income)</h4>' +
+          '<table><tbody>' + (salesLines.join("") || '<tr><td colspan="2" class="muted">විකුණුම් නැත</td></tr>') +
+          '<tr style="background:#f7faf6;font-weight:800"><td>මුළු විකුණුම් ආදායම (Total Income)</td><td style="text-align:right">' + money(totalRevenue) + '</td></tr></tbody></table>' +
+          '<h4 style="margin:14px 0 6px;color:var(--green-dark)">2. විකුණූ භාණ්ඩ පිරිවැය (Cost of Goods Sold)</h4>' +
+          '<table><tbody>' +
+          '<tr><td>ආරම්භක තොගය (Opening Stock)</td><td style="text-align:right">' + money(openingInv) + '</td></tr>' +
+          purchLines.join("") +
+          (procFee > 0 ? '<tr><td>Processing සැකසුම් කුලිය</td><td style="text-align:right">' + money(procFee) + '</td></tr>' : '') +
+          '<tr><td>අවසාන ඉතිරි තොගය — Closing Stock (' + closingPacks + ' packet + ' + closingRawKg.toFixed(2) + ' kg) (−)</td><td style="text-align:right;color:var(--green-dark)">− ' + money(closingStockVal) + '</td></tr>' +
+          '<tr style="background:#f7faf6;font-weight:800"><td>මුළු භාණ්ඩ පිරිවැය (COGS)</td><td style="text-align:right">' + money(cogs) + '</td></tr>' +
+          '<tr style="background:#eef7f1;font-weight:800"><td>දළ ලාභය (Gross Profit = Income − COGS)</td><td style="text-align:right">' + money(grossProfit) + '</td></tr>' +
+          '</tbody></table>' +
+          '<h4 style="margin:14px 0 6px;color:var(--green-dark)">3. වෙනත් වියදම් (Operating Expenditure)</h4>' +
+          '<table><tbody>' + (expLines.join("") || '<tr><td colspan="2" class="muted">වෙනත් වියදම් නැත</td></tr>') +
+          '<tr style="background:#f7faf6;font-weight:800"><td>මුළු වෙනත් වියදම් (Total Expenditure)</td><td style="text-align:right">' + money(otherExpenses) + '</td></tr></tbody></table>' +
+          '<table style="margin-top:14px"><tbody>' +
+          '<tr style="background:#185b39;color:#fff;font-weight:800;font-size:15px"><td>මාසයේ ශුද්ධ ලාභය (Net Profit / Surplus)</td><td style="text-align:right">' + money(netProfit) + '</td></tr>' +
+          '</tbody></table>' +
+          '<p class="hint" style="margin-top:10px">දැනට Physical Packet තොගයේ කඩ මිල වටිනාකම: <strong>' + money(physStockSale) + '</strong> · කඩවලින් ලැබිය යුතු ණය: <strong>' + money(data.receivable) + '</strong> · පිට ණය: <strong>' + money(state.loanBalance) + '</strong></p>' +
+          '</div>';
       }
       function renderProfitEstimator() {
         var el = document.getElementById("profit-estimator-result");
@@ -7944,6 +8087,16 @@
         event.preventDefault();
         renderProfitEstimator();
         notify("සැබෑ ලාභ ඇස්තමේන්තුව යාවත්කාලීන කළා.");
+      });
+      document.getElementById("print-ie-report-btn").addEventListener("click", function () {
+        window.print();
+      });
+      document.getElementById("ie-use-physical").addEventListener("change", function () {
+        renderIncomeExpenditureReport(dataForMonth());
+      });
+      document.getElementById("ie-refresh-btn").addEventListener("click", function () {
+        renderIncomeExpenditureReport(dataForMonth());
+        notify("ආදායම් හා වියදම් වාර්තාව යාවත්කාලීන කළා.");
       });
       document.getElementById("cutover-form").addEventListener("submit", saveOpeningPosition);
       (function () {
