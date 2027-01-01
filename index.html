@@ -1771,6 +1771,14 @@
       font-variant-numeric: tabular-nums;
       width: 1%;
     }
+    .ie-box tr.ie-expense-row td {
+      background: #fff7ed;
+      color: #9a3412;
+      font-weight: 600;
+    }
+    .ie-box tr.ie-expense-row td:first-child {
+      border-left: 3px solid #f59e0b;
+    }
     .ie-box tr.ie-total-row td {
       background: #f1f5f9;
       font-weight: 800;
@@ -3445,10 +3453,10 @@
           expByCat["පොතේ මාසික වියදම්"] = (expByCat["පොතේ මාසික වියදම්"] || 0) + summarySpendAll;
         }
         var expLines = Object.keys(expByCat).sort(function (a, b) { return expByCat[b] - expByCat[a]; }).map(function (cat) {
-          return "<tr><td>වියදම්: " + esc(cat) + "</td><td>" + money(expByCat[cat]) + "</td></tr>";
+          return '<tr class="ie-expense-row"><td>වියදම්: ' + esc(cat) + "</td><td>" + money(expByCat[cat]) + "</td></tr>";
         });
         if (procFee > 0) {
-          expLines.unshift("<tr><td>Processing Charges (සැකසුම් කුලිය)</td><td>" + money(procFee) + "</td></tr>");
+          expLines.unshift('<tr class="ie-expense-row"><td>Processing Charges (සැකසුම් කුලිය)</td><td>' + money(procFee) + "</td></tr>");
         }
         var stockAdjustLinesTop = openingInv > 0 ? ['<tr><td>ආරම්භක තොගය — Opening Stock</td><td>' + money(openingInv) + '</td></tr>'] : [];
 
