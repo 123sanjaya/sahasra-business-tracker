@@ -1714,9 +1714,17 @@
       border-collapse: collapse;
     }
     .ie-box td {
-      padding: 7px 14px;
+      padding: 7px 12px;
       border-bottom: 1px solid #f1f5f9;
-      font-size: 12.5px;
+      font-size: 12px;
+      white-space: normal;
+      word-break: break-word;
+    }
+    .ie-box td:last-child {
+      white-space: nowrap;
+      text-align: right;
+      font-variant-numeric: tabular-nums;
+      width: 1%;
     }
     .ie-box tr.ie-total-row td {
       background: #f1f5f9;
@@ -3350,7 +3358,8 @@
         var cogs = openingInv + totalPurchases + procFee - closingStockVal;
         var grossProfit = totalRevenue - cogs;
         var netProfit = grossProfit - otherExpenses;
-        var netCostAndExpenditure = openingInv + totalPurchases + procFee + otherExpenses - closingStockVal;
+        var leftTotalWithClosing = totalRevenue + closingStockVal;
+        var rightTotalCostAndExp = openingInv + totalPurchases + procFee + otherExpenses;
 
         var salesByProd = Object.create(null);
         scopeSales.forEach(function (s) {
@@ -3360,14 +3369,15 @@
           salesByProd[name].total += Number(s.total) || 0;
         });
         var salesLines = Object.keys(salesByProd).sort(function (a, b) { return salesByProd[b].total - salesByProd[a].total; }).map(function (name) {
-          return "<tr><td>" + esc(name) + " <span class=\"muted\">(" + salesByProd[name].qty + " packet)</span></td><td style=\"text-align:right\">" + money(salesByProd[name].total) + "</td></tr>";
+          return "<tr><td>" + esc(name) + " <span class=\"muted\">(" + salesByProd[name].qty + " packet)</span></td><td>" + money(salesByProd[name].total) + "</td></tr>";
         });
         if ((isAllTime && summaryIncomeAll > 0) || data.monthlySummary) {
-          salesLines.push("<tr><td>පොතේ මාසික සාරාංශ ආදායම</td><td style=\"text-align:right\">" + money(summaryIncomeAll) + "</td></tr>");
+          salesLines.push("<tr><td>පොතේ මාසික සාරාංශ ආදායම</td><td>" + money(summaryIncomeAll) + "</td></tr>");
         }
         if (missedSales > 0) {
-          salesLines.push("<tr><td>මඟහැරුණු / අමතර විකුණුම්</td><td style=\"text-align:right\">" + money(missedSales) + "</td></tr>");
+          salesLines.push("<tr><td>මඟහැරුණු / අමතර විකුණුම්</td><td>" + money(missedSales) + "</td></tr>");
         }
+        salesLines.push('<tr style="background:#eef7f1"><td><strong>අවසාන ඉතිරි තොගය — Closing Stock</strong> <span class="muted">(' + closingPacks + ' packet + ' + closingRawKg.toFixed(2) + ' kg)</span></td><td style="color:#185b39"><strong>' + money(closingStockVal) + '</strong></td></tr>');
 
         var purchByBase = Object.create(null);
         scopePurchases.filter(function (p) { return p.mode !== "processing" && p.mode !== "adjustment"; }).forEach(function (p) {
@@ -3378,7 +3388,7 @@
         });
         var purchLines = Object.keys(purchByBase).sort(function (a, b) { return purchByBase[b].cost - purchByBase[a].cost; }).map(function (name) {
           var kgNote = purchByBase[name].kg > 0 ? ' <span class="muted">(' + purchByBase[name].kg.toFixed(2) + ' kg)</span>' : "";
-          return "<tr><td>තොග: " + esc(name) + kgNote + "</td><td style=\"text-align:right\">" + money(purchByBase[name].cost) + "</td></tr>";
+          return "<tr><td>තොග: " + esc(name) + kgNote + "</td><td>" + money(purchByBase[name].cost) + "</td></tr>";
         });
 
         var expByCat = Object.create(null);
@@ -3390,13 +3400,12 @@
           expByCat["පොතේ මාසික වියදම්"] = (expByCat["පොතේ මාසික වියදම්"] || 0) + summarySpendAll;
         }
         var expLines = Object.keys(expByCat).sort(function (a, b) { return expByCat[b] - expByCat[a]; }).map(function (cat) {
-          return "<tr><td>වියදම්: " + esc(cat) + "</td><td style=\"text-align:right\">" + money(expByCat[cat]) + "</td></tr>";
+          return "<tr><td>වියදම්: " + esc(cat) + "</td><td>" + money(expByCat[cat]) + "</td></tr>";
         });
         if (procFee > 0) {
-          expLines.unshift("<tr><td>Processing Charges (සැකසුම් කුලිය)</td><td style=\"text-align:right\">" + money(procFee) + "</td></tr>");
+          expLines.unshift("<tr><td>Processing Charges (සැකසුම් කුලිය)</td><td>" + money(procFee) + "</td></tr>");
         }
-        var stockAdjustLinesTop = openingInv > 0 ? ['<tr><td>ආරම්භක තොගය — Opening Stock (+)</td><td style="text-align:right">' + money(openingInv) + '</td></tr>'] : [];
-        var stockAdjustLinesBottom = ['<tr><td>අවසාන ඉතිරි තොගය — Closing Stock <span class="muted">(' + closingPacks + ' packet + ' + closingRawKg.toFixed(2) + ' kg)</span> (−)</td><td style="text-align:right;color:#185b39"><strong>− ' + money(closingStockVal) + '</strong></td></tr>'];
+        var stockAdjustLinesTop = openingInv > 0 ? ['<tr><td>ආරම්භක තොගය — Opening Stock</td><td>' + money(openingInv) + '</td></tr>'] : [];
 
         var mParts = monthFilter.split("-");
         var mLabel = isAllTime ? "සියලුම මාස (මුළු කාලය)" : ((monthNames[Number(mParts[1]) - 1] || monthFilter) + " " + mParts[0]);
@@ -3418,20 +3427,20 @@
           '</div>' +
           '<div class="ie-two-col">' +
           '<div class="ie-box">' +
-          '<div class="ie-box-head">ආදායම් (INCOME)</div>' +
-          '<table><tbody>' + (salesLines.join("") || '<tr><td colspan="2" class="muted">විකුණුම් නැත</td></tr>') +
-          '<tr class="ie-total-row"><td>මුළු ආදායම (Total Income)</td><td style="text-align:right">' + money(totalRevenue) + '</td></tr>' +
+          '<div class="ie-box-head">ආදායම් හා අවසාන තොගය (INCOME &amp; CLOSING STOCK)</div>' +
+          '<table><tbody>' + salesLines.join("") +
+          '<tr class="ie-total-row"><td>මුළු ආදායම් + අවසාන තොගය</td><td>' + money(leftTotalWithClosing) + '</td></tr>' +
           '</tbody></table>' +
           '</div>' +
           '<div class="ie-box">' +
-          '<div class="ie-box-head expense">වියදම් හා පිරිවැය (COST &amp; EXPENDITURE)</div>' +
+          '<div class="ie-box-head expense">ආරම්භක තොගය, මිලදී ගැනීම් හා වියදම් (COST &amp; EXPENDITURE)</div>' +
           '<table><tbody>' +
-          stockAdjustLinesTop.concat(purchLines, expLines, stockAdjustLinesBottom).join("") +
-          '<tr class="ie-total-row"><td>ශුද්ධ පිරිවැය හා වියදම් (Net Cost &amp; Expenses)</td><td style="text-align:right">' + money(netCostAndExpenditure) + '</td></tr>' +
+          (stockAdjustLinesTop.concat(purchLines, expLines).join("") || '<tr><td colspan="2" class="muted">වියදම් හෝ මිලදී ගැනීම් නැත</td></tr>') +
+          '<tr class="ie-total-row"><td>මුළු පිරිවැය හා වියදම් (Total Cost &amp; Expenses)</td><td>' + money(rightTotalCostAndExp) + '</td></tr>' +
           '</tbody></table>' +
           '</div>' +
           '</div>' +
-          '<div class="ie-net-banner"><span>ශුද්ධ ලාභය (NET PROFIT = Total Income − Net Cost &amp; Expenses)</span><span>' + money(netProfit) + '</span></div>' +
+          '<div class="ie-net-banner"><span>ශුද්ධ ලාභය (NET PROFIT = ආදායම් + අවසාන තොගය − මුළු පිරිවැය හා වියදම්)</span><span>' + money(netProfit) + '</span></div>' +
           '<p class="hint" style="margin-top:10px">Physical Packet තොගයේ කඩ මිල වටිනාකම: <strong>' + money(physStockSale) + '</strong> · කඩවලින් ලැබිය යුතු මුළු ණය: <strong>' + money(allReceivableNow) + '</strong> · පිට ණය: <strong>' + money(state.loanBalance) + '</strong></p>' +
           '<div class="ie-signatures"><div class="ie-sig-line">Prepared By (සකස් කළේ)</div><div class="ie-sig-line">Approved By — Owner (අනුමත කළේ)</div></div>' +
           '</div>';
