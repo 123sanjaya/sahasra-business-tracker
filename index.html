@@ -3188,8 +3188,8 @@
         var rows = [
           ["පසුගිය මාසයෙන් ආ තොග වටිනාකම", data.openingInventory, ""],
           ["මෙම මාසයේ තොග මිලදී ගැනීම් + Processing කුලිය", data.purchaseCash + data.processingFee, "+"],
-          ["මාසය අවසානයේ ඉතිරි තොග වටිනාකම", data.closingStock.totalValue, "−"],
-          ["විකුණූ භාණ්ඩ පිරිවැය", data.cogs, "="],
+          ["මාසය අවසානයේ (" + monthFilter + ") ඉතිරි තොග වටිනාකම", data.closingStock.totalValue, "−"],
+          ["විකුණූ භාණ්ඩ පිරිවැය (COGS)", data.cogs, "="],
           ["විකුණුම් ආදායම", data.revenue, ""],
           ["වෙනත් වියදම්", data.otherExpenses, "−"],
           ["ඇස්තමේන්තුගත ශුද්ධ ලාභය", data.profit, "="]
@@ -3635,6 +3635,8 @@
       }
       function renderPurchases() {
         var supplierPayables = remainingSupplierPayables();
+        var monthClosing = inventorySnapshot(monthFilter);
+        var closingByProduct = (monthClosing && monthClosing.byProduct) ? monthClosing.byProduct : Object.create(null);
         var baseStats = Object.create(null);
         function ensureBase(bName) {
           if (!baseStats[bName]) baseStats[bName] = { name: bName, monthKg: 0, monthCost: 0, allKg: 0, rawKg: 0 };
@@ -3642,7 +3644,8 @@
         }
         state.products.forEach(function (p) {
           var b = ensureBase(baseProductName(p.name));
-          b.rawKg += (Number(p.rawStockKg) || 0);
+          var snap = closingByProduct[p.id];
+          b.rawKg += snap ? Math.max(0, Number(snap.rawKg) || 0) : (Number(p.rawStockKg) || 0);
         });
         state.purchases.forEach(function (p) {
           if (p.mode !== "bulk") return;
@@ -3686,9 +3689,12 @@
               if (gPerCard > 0) y.gramsPerCard = gPerCard;
               if (cPrice > 0) y.cardPrice = cPrice;
             }
-            y.remPacks += (Number(p.stock) || 0);
-            y.remRawKg += (Number(p.rawStockKg) || 0);
-            y.remSaleVal += (Number(p.stock) || 0) * (Number(p.price) || 0);
+            var snap = closingByProduct[p.id];
+            var monthPacks = snap ? Math.max(0, Number(snap.packs) || 0) : (Number(p.stock) || 0);
+            var monthRaw = snap ? Math.max(0, Number(snap.rawKg) || 0) : (Number(p.rawStockKg) || 0);
+            y.remPacks += monthPacks;
+            y.remRawKg += monthRaw;
+            y.remSaleVal += monthPacks * (Number(p.price) || 0);
           });
           selected(state.purchases).filter(function (p) { return p.mode === "bulk"; }).forEach(function (p) {
             var y = ensureYield(baseProductName(productName(p.productId)));
@@ -5498,32 +5504,24 @@
           notify("පළමුව වර්ගයක් එක් කරන්න.");
           return;
         }
-        var physicalDefaults = {
-          "prod-masala-100": { cards: 5, packets: 1, rawKg: 0 },
-          "prod-masala-50": { cards: 1, packets: 0, rawKg: 0 },
-          "prod-roasted-100": { cards: 7, packets: 9, rawKg: 2 },
-          "prod-roasted-50": { cards: 0, packets: 22, rawKg: 0 },
-          "prod-rin-100": { cards: 0, packets: 1, rawKg: 0 },
-          "prod-rin-50": { cards: 0, packets: 5, rawKg: 0 },
-          "prod-mixture-100": { cards: 1, packets: 6, rawKg: 1.6 },
-          "prod-mixture-50": { cards: 0, packets: 44, rawKg: 0 },
-          "prod-prims-100": { cards: 0, packets: 47, rawKg: 3 },
-          "prod-prims-50": { cards: 0, packets: 0, rawKg: 0 }
-        };
-        var rows = state.products.map(function (product) {
-          var defaults = physicalDefaults[product.id] || { cards: Math.floor((Number(product.stock) || 0) / product.setSize), packets: (Number(product.stock) || 0) % product.setSize, rawKg: Number(product.rawStockKg) || 0 };
+        var defaultReconcileDate = monthFilter < monthKey(new Date()) ? (monthFilter + "-" + String(new Date(Number(monthFilter.slice(0, 4)), Number(monthFilter.slice(5, 7)), 0).getDate()).padStart(2, "0")) : today();
+        var rows = field("දිනය (Reconcile Date)", "reconcileDate", '<input type="date" name="reconcileDate" max="' + today() + '" value="' + defaultReconcileDate + '" required>', true) +
+          state.products.map(function (product) {
+          var cardsVal = Math.floor((Number(product.stock) || 0) / product.setSize);
+          var packetsVal = (Number(product.stock) || 0) % product.setSize;
+          var rawVal = Number(product.rawStockKg) || 0;
           return '<div class="field"><label>' + esc(product.name) + '</label></div>' +
-            '<div class="field"><label for="reconcile-card-' + esc(product.id) + '">Physical Card ගණන</label><input id="reconcile-card-' + esc(product.id) + '" name="card:' + esc(product.id) + '" type="number" min="0" step="1" value="' + defaults.cards + '"></div>' +
-            '<div class="field"><label for="reconcile-packet-' + esc(product.id) + '">Card එකෙන් ඉතිරි Packet</label><input id="reconcile-packet-' + esc(product.id) + '" name="packet:' + esc(product.id) + '" type="number" min="0" step="1" value="' + defaults.packets + '"></div>' +
-            '<div class="field"><label for="reconcile-raw-' + esc(product.id) + '">Physical අමු kg</label><input id="reconcile-raw-' + esc(product.id) + '" name="raw:' + esc(product.id) + '" type="number" min="0" step="0.01" value="' + defaults.rawKg + '"></div>';
+            '<div class="field"><label for="reconcile-card-' + esc(product.id) + '">Physical Card ගණන</label><input id="reconcile-card-' + esc(product.id) + '" name="card:' + esc(product.id) + '" type="number" min="0" step="1" value="' + cardsVal + '"></div>' +
+            '<div class="field"><label for="reconcile-packet-' + esc(product.id) + '">Card එකෙන් ඉතිරි Packet</label><input id="reconcile-packet-' + esc(product.id) + '" name="packet:' + esc(product.id) + '" type="number" min="0" step="1" value="' + packetsVal + '"></div>' +
+            '<div class="field"><label for="reconcile-raw-' + esc(product.id) + '">Physical අමු kg</label><input id="reconcile-raw-' + esc(product.id) + '" name="raw:' + esc(product.id) + '" type="number" min="0" step="0.01" value="' + rawVal + '"></div>';
         }).join("");
         openModal("✓ Physical stock reconcile", formShell(rows) +
-          '<p class="hint" style="margin-top:8px">මෙය sales records එකතු නොකරයි. දැනට ඇති app stock vs physical stock වෙනස Stock adjustment entries ලෙස සටහන් කරයි.</p>');
+          '<p class="hint" style="margin-top:8px">මෙය sales records එකතු නොකරයි. දැනට ඇති app stock vs physical stock වෙනස තෝරාගත් දිනයට Stock adjustment entries ලෙස සටහන් කරයි.</p>');
         var form = document.getElementById("entry-form");
         form.addEventListener("submit", function (event) {
           event.preventDefault();
           var adjustmentCount = 0;
-          var adjustmentDate = today();
+          var adjustmentDate = form.elements.reconcileDate.value || today();
           state.products.forEach(function (product) {
             var cardInput = form.elements["card:" + product.id];
             var packetInput = form.elements["packet:" + product.id];

@@ -613,11 +613,16 @@
         balance.finishedValue += amount(item.finishedCost);
         return;
       }
-      if (item.mode === "bulk" && typeof item.usedKg === "number") {
+      if (item.mode === "bulk") {
         balance.rawKg += amount(item.kilos);
         balance.rawValue += amount(item.totalCost);
-        balance.rawKg -= item.usedKg;
-        balance.rawValue -= amount(item.usedCost);
+        if (typeof item.usedKg === "number") {
+          balance.rawKg -= amount(item.usedKg);
+          balance.rawValue -= amount(item.usedCost);
+          balance.packs += amount(item.packs);
+          balance.finishedValue += typeof item.finishedCost === "number" ? item.finishedCost : amount(item.usedCost);
+        }
+        return;
       }
       balance.packs += amount(item.packs);
       balance.finishedValue += typeof item.finishedCost === "number" ? item.finishedCost : amount(item.totalCost);
@@ -630,7 +635,7 @@
       total.rawValue += balance.rawValue;
       total.totalValue += balance.finishedValue + balance.rawValue;
       return total;
-    }, { packs: 0, finishedValue: 0, rawKg: 0, rawValue: 0, totalValue: 0 });
+    }, { packs: 0, finishedValue: 0, rawKg: 0, rawValue: 0, totalValue: 0, byProduct: balances });
   }
 
   return {
