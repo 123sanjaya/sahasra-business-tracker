@@ -1811,7 +1811,7 @@
               <p id="period-label">මෙම මාසයේ ඔබේ ව්‍යාපාර තත්ත්වය මෙන්න.</p>
             </div><button class="button" data-action="sale">＋ විකුණුමක් එක් කරන්න</button>
           </div>
-          <div class="cards cards-3" id="summary-cards"></div>
+          <div class="cards" id="summary-cards" style="grid-template-columns:repeat(2,minmax(0,1fr))"></div>
           <section class="panel" style="margin-bottom:17px">
             <div class="panel-heading">
               <div>
@@ -3036,7 +3036,6 @@
         document.getElementById("period-label").textContent = "මේ මාසේ ඔබේ ව්‍යාපාරය කොහොමද කියලා මෙන්න. විස්තර බලන්න ඕන නම් පහළින් තියෙන තැන් ඔබන්න.";
         document.getElementById("summary-cards").innerHTML =
           card("මේ මාසේ විකුණුම්", money(data.revenue), "↗", revenueCaption, "", "sales", "big") +
-          card("මේ මාසේ ලාභය", data.profit === null ? "—" : money(data.profit), "◈", data.monthlySummary ? "සාරාංශ මාසය" : "විකුණුම් − භාණ්ඩ පිරිවැය − වියදම්", data.profit !== null && data.profit < 0 ? "profit-negative" : "profit-positive", null, "big") +
           card("කඩවලින් ලැබිය යුතු ණය", money(totalAllReceivable), "◷", allOutstanding.length + " ණය බිල් · කඩ " + debtShopCount + "ක්", totalAllReceivable > 0 ? "profit-negative" : "", "credits", "big");
         document.getElementById("status-cards").innerHTML =
           card("අතේ තියෙන මුදල (ඇස්ත.)", money(recordedCashEstimate), "💵", "ලැබීම් − වියදම් අනුව ගණනය", recordedCashEstimate < 0 ? "profit-negative" : "profit-positive") +
