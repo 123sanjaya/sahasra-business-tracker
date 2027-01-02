@@ -478,6 +478,11 @@
     });
   }
 
+  function validCostingSettings(cfg) {
+    if (!cfg || typeof cfg !== "object" || Array.isArray(cfg)) return false;
+    return Object.keys(cfg).every(function (k) { return nonNegativeNumber(cfg[k]); });
+  }
+
   function validLedgerState(state) {
     if (!state || typeof state !== "object" || Array.isArray(state)) return false;
     return validProducts(state.products) &&
@@ -490,6 +495,7 @@
       (typeof state.expenseCategories === "undefined" || validExpenseCategories(state.expenseCategories)) &&
       (typeof state.staffPermissions === "undefined" || validStaffPermissions(state.staffPermissions)) &&
       (typeof state.userPermissions === "undefined" || validUserPermissions(state.userPermissions)) &&
+      (typeof state.costingSettings === "undefined" || validCostingSettings(state.costingSettings)) &&
       (typeof state.processingRatePerPacket === "undefined" || nonNegativeNumber(state.processingRatePerPacket)) &&
       (typeof state.returns === "undefined" || validReturns(state.returns)) &&
       (typeof state.deliveries === "undefined" || validDeliveries(state.deliveries, state.sales)) &&

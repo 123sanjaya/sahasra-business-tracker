@@ -2050,6 +2050,7 @@
         <button data-page="processing"><span class="icon">⚙</span>Processing</button>
         <button data-page="expenses"><span class="icon">↘</span>වියදම්</button>
         <button data-page="products"><span class="icon">◈</span>වර්ග</button>
+        <button data-page="costing"><span class="icon">💰</span>පිරිවැය</button>
         <button data-page="reports"><span class="icon">📊</span>වාර්තා</button>
         <button data-page="management"><span class="icon">⚙</span>කළමනාකරණය</button>
       </nav>
@@ -2585,6 +2586,50 @@
             <div id="products-table" class="table-wrap"></div>
           </section>
         </section>
+        <section id="page-costing" class="page hidden">
+          <div class="page-head">
+            <div>
+              <h2>නිෂ්පාදන පිරිවැය සහ ලාභ ගණනය (Product Costing)</h2>
+              <p>අමුද්‍රව්‍ය, ලේබල් (A4), පොලිතින් (4"/5"/6"), Box Board, සහ Processing කුලිය අනුව එක් එක් වර්ගයේ සැබෑ ලාභය සහ % බලන්න.</p>
+            </div>
+            <div style="display:flex;gap:8px;flex-wrap:wrap;align-items:center">
+              <select id="costing-unit-mode" style="min-height:38px;padding:6px 10px;border:1px solid var(--line);border-radius:10px;font:inherit;background:#fff">
+                <option value="packet">Packet 1කට පෙන්වන්න</option>
+                <option value="card">Card 1කට පෙන්වන්න</option>
+              </select>
+            </div>
+          </div>
+          <section class="panel" style="margin-bottom:16px">
+            <div class="panel-heading">
+              <div>
+                <h3>පිරිවැය සැකසුම් (Costing Parameters)</h3>
+                <p>A4 ලේබල්, පොලිතින්, Box Board සහ Processing (1 kg ≈ පැය 1) කුලිය සකසන්න</p>
+              </div>
+              <button class="button secondary small" type="button" id="costing-auto-poly-btn">📊 මේ මාසයේ පොලිතින් වියදමින් ගණනය කරන්න</button>
+            </div>
+            <form id="costing-form" class="capital-form" style="grid-template-columns:repeat(auto-fit,minmax(175px,1fr))">
+              <div class="capital-field"><label for="cost-a4">A4 Print 1ක මිල (Rs)</label><input id="cost-a4" name="a4Price" type="number" min="0" step="0.01" required></div>
+              <div class="capital-field"><label for="cost-lbl-100">A4 එකක 100/= ලේබල් ගණන</label><input id="cost-lbl-100" name="labels100" type="number" min="1" step="1" required></div>
+              <div class="capital-field"><label for="cost-lbl-50">A4 එකක 50/= ලේබල් ගණන</label><input id="cost-lbl-50" name="labels50" type="number" min="1" step="1" required></div>
+              <div class="capital-field"><label for="cost-poly-4">4" පොලිතින් (50/=) 1ක Rs</label><input id="cost-poly-4" name="poly4" type="number" min="0" step="0.01" required></div>
+              <div class="capital-field"><label for="cost-poly-5">5" පොලිතින් (100/=) 1ක Rs</label><input id="cost-poly-5" name="poly5" type="number" min="0" step="0.01" required></div>
+              <div class="capital-field"><label for="cost-poly-6">6" පොලිතින් (Prims) 1ක Rs</label><input id="cost-poly-6" name="poly6" type="number" min="0" step="0.01" required></div>
+              <div class="capital-field"><label for="cost-board">Box Board Card 1ක Rs</label><input id="cost-board" name="boardCostPerCard" type="number" min="0" step="0.01" required></div>
+              <div class="capital-field"><label for="cost-labour-kg">Processing (1 kg / පැය 1) Rs</label><input id="cost-labour-kg" name="labourPerKg" type="number" min="0" step="1" required></div>
+              <button class="button small" type="submit" style="align-self:end">සුරකින්න</button>
+            </form>
+            <p id="costing-poly-hint" class="hint" style="margin-top:8px"></p>
+          </section>
+          <section class="panel">
+            <div class="panel-heading">
+              <div>
+                <h3>වර්ග අනුව නිෂ්පාදන පිරිවැය හා ලාභ ප්‍රතිශතය</h3>
+                <p>අමුද්‍රව්‍ය මිල ලබාගන්නේ තෝරාගත් මාසයේ (හෝ අවසන්) තොග මිලදී ගැනීම් අනුවයි</p>
+              </div>
+            </div>
+            <div id="costing-table" class="table-wrap"></div>
+          </section>
+        </section>
         <section id="page-management" class="page hidden">
           <div class="page-head">
             <div>
@@ -2753,7 +2798,7 @@
       var monthFilter = ledgerEntries.some(function (entry) { return entry.date && String(entry.date).slice(0, 7) === currentMonth; }) ? currentMonth : (latestLedgerMonth || currentMonth);
       var toastTimer;
       var monthNames = ["ජන", "පෙබ", "මාර්", "අප්‍රේ", "මැයි", "ජූනි", "ජූලි", "අගෝ", "සැප්", "ඔක්", "නොවැ", "දෙසැ"];
-      var pageNames = { overview: "ව්‍යාපාර සාරාංශය", sales: "විකුණුම්", credits: "ණය කළමනාකරණය", stock: "තොග සහ මිලදී ගැනීම්", processing: "Processing (Card සැකසීම)", expenses: "වියදම්", products: "වර්ග කළමනාකරණය", reports: "වාර්තා සහ විශ්ලේෂණ", management: "ගිණුම් කළමනාකරණය" };
+      var pageNames = { overview: "ව්‍යාපාර සාරාංශය", sales: "විකුණුම්", credits: "ණය කළමනාකරණය", stock: "තොග සහ මිලදී ගැනීම්", processing: "Processing (Card සැකසීම)", expenses: "වියදම්", products: "වර්ග කළමනාකරණය", costing: "නිෂ්පාදන පිරිවැය සහ ලාභ", reports: "වාර්තා සහ විශ්ලේෂණ", management: "ගිණුම් කළමනාකරණය" };
       function hasLocalBackup() {
         try { return Boolean(localStorage.getItem(STORE_KEY)); }
         catch (error) { return false; }
@@ -3165,7 +3210,7 @@
         var perms = getStaffPermissions();
         var hiddenPages = [];
         if (staff) {
-          hiddenPages.push("overview", "products");
+          hiddenPages.push("overview", "products", "costing");
           if (!perms.canViewStock) hiddenPages.push("stock");
           if (!perms.canProcess) hiddenPages.push("processing");
           if (!perms.canAddExpense) hiddenPages.push("expenses");
@@ -4683,6 +4728,139 @@
         });
         document.getElementById("processing-table").innerHTML = table(["දිනය", "සකසූ වර්ගය (50 / 100)", "සකසූ ප්‍රමාණය", "වැය වූ අමු kg", "Yield / අපතේ", "සැකසූ කෙනා / සටහන", ""], procRows, "මෙම මාසයේ Processing සටහන් නැත.");
       }
+      function getCostingSettings() {
+        var defaults = {
+          a4Price: 60,
+          labels100: 10,
+          labels50: 16,
+          poly4: 2.5,
+          poly5: 3.2,
+          poly6: 4.0,
+          boardCostPerCard: 18,
+          labourPerKg: 200
+        };
+        var saved = state.costingSettings && typeof state.costingSettings === "object" ? state.costingSettings : {};
+        return Object.assign({}, defaults, saved);
+      }
+      function isPrimsProduct(name) {
+        var lower = String(name || "").toLowerCase();
+        return lower.indexOf("ප්‍රයිම්ස්") !== -1 || lower.indexOf("prims") !== -1;
+      }
+      function polySizeForProduct(product) {
+        if (isPrimsProduct(product.name)) return 6;
+        return Number(product.setSize) === 20 ? 4 : 5;
+      }
+      function avgRawKgCostForBase(bName) {
+        var monthBulk = selected(state.purchases).filter(function (p) {
+          return p.mode === "bulk" && baseProductName(productName(p.productId)) === bName && (Number(p.kilos) || 0) > 0;
+        });
+        var list = monthBulk;
+        if (!list.length) {
+          list = state.purchases.filter(function (p) {
+            return p.mode === "bulk" && baseProductName(productName(p.productId)) === bName && (Number(p.kilos) || 0) > 0;
+          }).slice(-3);
+        }
+        if (list.length) {
+          var totKg = list.reduce(function (n, p) { return n + (Number(p.kilos) || 0); }, 0);
+          var totCost = list.reduce(function (n, p) { return n + (Number(p.totalCost) || 0); }, 0);
+          if (totKg > 0) return totCost / totKg;
+        }
+        var rawProd = state.products.find(function (p) {
+          return baseProductName(p.name) === bName && (Number(p.rawStockKg) || 0) > 0 && (Number(p.rawStockValue) || 0) > 0;
+        });
+        return rawProd ? (Number(rawProd.rawStockValue) / Number(rawProd.rawStockKg)) : 0;
+      }
+      function estimateMonthPolytheneRates() {
+        var monthPolyCost = selected(state.expenses).filter(function (e) {
+          return String(e.category || "").indexOf("පොලිතින්") !== -1;
+        }).reduce(function (n, e) { return n + (Number(e.amount) || 0); }, 0);
+        var monthSales = selected(state.sales).filter(function (s) { return !isOpeningBalanceSale(s); });
+        var weightedUnits = 0;
+        var totalPacks = 0;
+        monthSales.forEach(function (s) {
+          var p = state.products.find(function (item) { return item.id === s.productId; });
+          var q = Number(s.quantity) || 0;
+          totalPacks += q;
+          if (!p) { weightedUnits += q; return; }
+          var sz = polySizeForProduct(p);
+          var weight = sz === 6 ? 1.5 : (sz === 5 ? 1.25 : 1.0);
+          weightedUnits += q * weight;
+        });
+        if (monthPolyCost <= 0 || weightedUnits <= 0) return null;
+        var baseRate = monthPolyCost / weightedUnits;
+        return {
+          monthPolyCost: monthPolyCost,
+          totalPacks: totalPacks,
+          poly4: Number((baseRate * 1.0).toFixed(2)),
+          poly5: Number((baseRate * 1.25).toFixed(2)),
+          poly6: Number((baseRate * 1.5).toFixed(2))
+        };
+      }
+      function renderCosting() {
+        var tableEl = document.getElementById("costing-table");
+        if (!tableEl) return;
+        var cfg = getCostingSettings();
+        var form = document.getElementById("costing-form");
+        if (form) {
+          ["a4Price", "labels100", "labels50", "poly4", "poly5", "poly6", "boardCostPerCard", "labourPerKg"].forEach(function (key) {
+            if (form.elements[key] && document.activeElement !== form.elements[key]) {
+              form.elements[key].value = cfg[key];
+            }
+          });
+        }
+        var polyHintEl = document.getElementById("costing-poly-hint");
+        if (polyHintEl) {
+          var est = estimateMonthPolytheneRates();
+          polyHintEl.textContent = est
+            ? ("තෝරාගත් මාසයේ පොලිතින් වියදම: " + money(est.monthPolyCost) + " · විකුණූ packet: " + est.totalPacks + " → ඇස්තමේන්තු: 4\" = Rs " + est.poly4 + " · 5\" = Rs " + est.poly5 + " · 6\" (Prims) = Rs " + est.poly6)
+            : "මේ මාසයේ පොලිතින් වියදම් සහ විකුණුම් ඇති විට පොලිතින් මිල ස්වයංක්‍රීයව ඇස්තමේන්තු කළ හැක.";
+        }
+        var unitModeEl = document.getElementById("costing-unit-mode");
+        var byCard = Boolean(unitModeEl && unitModeEl.value === "card");
+        var ordered = productsSortedByMovement();
+        var rows = ordered.map(function (p) {
+          var setSize = Number(p.setSize) === 20 ? 20 : 10;
+          var mult = byCard ? setSize : 1;
+          var kgCost = avgRawKgCostForBase(baseProductName(p.name));
+          var rawPerPack = kgCost > 0 ? ((Number(p.packGrams) || 0) / 1000) * kgCost : (Number(p.unitCost) || 0);
+          var labelPerPack = setSize === 20 ? (cfg.a4Price / (cfg.labels50 || 16)) : (cfg.a4Price / (cfg.labels100 || 10));
+          var polySize = polySizeForProduct(p);
+          var polyPerPack = polySize === 6 ? cfg.poly6 : (polySize === 5 ? cfg.poly5 : cfg.poly4);
+          var boardPerPack = cfg.boardCostPerCard / setSize;
+          var labourPerPack = ((Number(p.packGrams) || 0) / 1000) * cfg.labourPerKg;
+          var totalPerPack = rawPerPack + labelPerPack + polyPerPack + boardPerPack + labourPerPack;
+          var sellPrice = Number(p.price) || 0;
+          var profitPerPack = sellPrice - totalPerPack;
+          var profitPct = sellPrice > 0 ? (profitPerPack / sellPrice) * 100 : 0;
+
+          var rawShow = rawPerPack * mult;
+          var lblShow = labelPerPack * mult;
+          var polyShow = polyPerPack * mult;
+          var boardShow = boardPerPack * mult;
+          var labShow = labourPerPack * mult;
+          var totShow = totalPerPack * mult;
+          var sellShow = sellPrice * mult;
+          var profShow = profitPerPack * mult;
+          var pctBadge = '<span class="badge ' + (profitPct < 10 ? "" : (profitPct >= 20 ? "" : "orange")) + '" style="' + (profitPct < 10 ? "background:#fee2e2;color:#b91c1c" : "") + '">' + profitPct.toFixed(1) + '%</span>';
+          var polyBadge = '<span class="badge" style="font-size:10px">' + polySize + '"</span>';
+          return "<tr><td class=\"product-name\">" + esc(p.name) + " " + polyBadge + '<div class="muted" style="font-size:10px">' + p.packGrams + " g" + (kgCost > 0 ? (" · kg: " + money(kgCost)) : "") + "</div></td>" +
+            "<td>" + money(rawShow) + "</td>" +
+            "<td>" + money(lblShow) + "</td>" +
+            "<td>" + money(polyShow) + "</td>" +
+            "<td>" + money(boardShow) + "</td>" +
+            "<td>" + money(labShow) + "</td>" +
+            "<td><strong>" + money(totShow) + "</strong></td>" +
+            "<td>" + money(sellShow) + "</td>" +
+            '<td class="' + (profShow < 0 ? "profit-negative" : "profit-positive") + '"><strong>' + money(profShow) + "</strong></td>" +
+            "<td>" + pctBadge + "</td></tr>";
+        });
+        var unitLbl = byCard ? "Card 1කට" : "Packet 1කට";
+        tableEl.innerHTML = table(
+          ["වර්ගය (" + unitLbl + ")", "අමුද්‍රව්‍ය", "ලේබල්", "පොලිතින්", "Box Board", "Processing", "මුළු පිරිවැය", "කඩ මිල", "ලාභය", "ලාභ %"],
+          rows,
+          "වර්ග එක් කළ පසු පිරිවැය ගණනය පෙන්වයි."
+        );
+      }
       function renderProducts() {
         var orderedProducts = productsSortedByMovement();
         var estimateProduct = document.getElementById("yield-product");
@@ -4799,6 +4977,7 @@
         renderPurchases();
         renderExpenses();
         renderProducts();
+        renderCosting();
         renderRecent();
         renderRepPerformance();
         renderItemVelocity();
@@ -8651,6 +8830,39 @@
       });
       document.getElementById("yield-product").addEventListener("change", renderKgEstimate);
       document.getElementById("yield-kilos").addEventListener("input", renderKgEstimate);
+      document.getElementById("costing-unit-mode").addEventListener("change", renderCosting);
+      document.getElementById("costing-form").addEventListener("submit", function (event) {
+        event.preventDefault();
+        var f = event.currentTarget;
+        state.costingSettings = {
+          a4Price: Math.max(0, Number(f.elements.a4Price.value) || 0),
+          labels100: Math.max(1, Number(f.elements.labels100.value) || 10),
+          labels50: Math.max(1, Number(f.elements.labels50.value) || 16),
+          poly4: Math.max(0, Number(f.elements.poly4.value) || 0),
+          poly5: Math.max(0, Number(f.elements.poly5.value) || 0),
+          poly6: Math.max(0, Number(f.elements.poly6.value) || 0),
+          boardCostPerCard: Math.max(0, Number(f.elements.boardCostPerCard.value) || 0),
+          labourPerKg: Math.max(0, Number(f.elements.labourPerKg.value) || 0)
+        };
+        saveState();
+        renderCosting();
+        notify("නිෂ්පාදන පිරිවැය සැකසුම් සුරකින ලදී.");
+      });
+      document.getElementById("costing-auto-poly-btn").addEventListener("click", function () {
+        var est = estimateMonthPolytheneRates();
+        if (!est) {
+          notify("මේ මාසයේ 'පොලිතින්' වියදම් සහ විකුණුම් දත්ත ප්‍රමාණවත් නැත.");
+          return;
+        }
+        var cur = getCostingSettings();
+        cur.poly4 = est.poly4;
+        cur.poly5 = est.poly5;
+        cur.poly6 = est.poly6;
+        state.costingSettings = cur;
+        saveState();
+        renderCosting();
+        notify("මේ මාසයේ පොලිතින් වියදම අනුව මිල යාවත්කාලීන කළා.");
+      });
       document.getElementById("capital-form").addEventListener("submit", function (event) {
         event.preventDefault();
         var amount = Number(event.currentTarget.elements.openingCapital.value);
